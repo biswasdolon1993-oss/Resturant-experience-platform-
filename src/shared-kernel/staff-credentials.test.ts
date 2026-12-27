@@ -168,3 +168,31 @@ test('does not return password hashes or mutate credential records', async () =>
   assert.deepEqual(Object.keys(result ?? {}).sort(), ['accountId', 'credentialVersion']);
   assert.equal(activeRecord.passwordHash, 'argon2id$valid-hash');
 });
+
+
+test('rejects unbalanced, nested, empty, or malformed phone parentheses', () => {
+  for (const value of [
+    '+91)9876543210',
+    '+91(9876543210',
+    '+91)98765(43210',
+    '+91()9876543210',
+    '+91((98765))43210',
+    '+91(98-765)43210',
+    '+91(98765))43210',
+  ]) {
+    assert.equal(normalizeStaffPhone(value), null, value);
+  }
+});
+
+test('rejects repeated or misplaced phone separators instead of silently repairing them', () => {
+  for (const value of [
+    '+91--9876543210',
+    '+91..9876543210',
+    '+91  9876543210',
+    '+ 919876543210',
+    '+919876543210-',
+    '+91.-9876543210',
+  ]) {
+    assert.equal(normalizeStaffPhone(value), null, value);
+  }
+});

@@ -6,7 +6,7 @@ import type {
   StaffRole,
 } from './request-context.ts';
 
-/** A credential verifier must validate signature/opaque-token integrity, expiry, audience and revocation. */
+/** A transport credential verifier must validate integrity, expiry, audience and revocation. */
 export interface StaffCredentialVerifier {
   verify(credential: string): Promise<{
     readonly accountId: string;
@@ -18,7 +18,6 @@ export interface StaffCredentialVerifier {
 export interface ActiveStaffBindingReader {
   findActiveBinding(input: {
     readonly accountId: string;
-    /** Optional outlet selector; the reader must verify the account's active binding to it. */
     readonly outletSelector?: string;
   }): Promise<{
     readonly tenantId: string;
@@ -60,7 +59,11 @@ export interface StaffContextResolverDependencies {
   readonly now?: () => number;
 }
 
-/** Only transport-authenticated material belongs here; tenant, role and permissions are not accepted. */
+/** Opaque object created and lifecycle-managed by the resolver for one transport request. */
+export interface StaffRequestScope {
+  readonly requestScope: true;
+}
+
 export interface ResolveStaffContextInput {
   readonly credential: string;
   readonly outletSelector?: string;
@@ -85,42 +88,39 @@ function validPolicyStatus(value: unknown): value is PolicyVerificationStatus {
 }
 
 /**
- * Resolves a fresh staff authorization snapshot for one request. All authoritative
- * identity, membership, outlet, role, shift and policy facts are re-read through
- * injected server-side adapters. Client tenant IDs, roles and permission arrays
- * are deliberately absent from the input contract.
- *
- * An absent active shift is represented by shiftId: null; it does not prevent
- * authentication or context creation. The later authorization boundary must
- * enforce active-shift requirements for operations whose server-side policy
- * requires one. A malformed shift-adapter result is an infrastructure failure,
- * not equivalent to an absent shift.
- *
- * The adapters are security-critical: credential verification must check expiry,
- * audience and revocation; binding lookup must enforce active account/membership
- * and outlet ownership; shift lookup must return the current active shift or null;
- * policy evaluators may return NOT_REQUIRED only when tenant policy explicitly permits it.
+ * Resolves a fresh staff authorization snapshot and binds it to a live request scope.
+ * The transport must create one scope per request, pass it to resolve, and close it
+ * in a finally block. A context is trusted only with its exact live scope.
  */
 export function createStaffContextResolver(dependencies: StaffContextResolverDependencies) {
   const now = dependencies.now ?? Date.now;
-  const trustedContexts = new WeakSet<object>();
+  const activeScopes = new WeakSet<object>();
+  const contextScopes = new WeakMap<object, object>();
 
   return Object.freeze({
-    async resolve(input: ResolveStaffContextInput): Promise<StaffContext> {
+    beginRequestScope(): StaffRequestScope {
+      const scope = Object.freeze({ requestScope: true as const });
+      activeScopes.add(scope);
+      return scope;
+    },
+
+    closeRequestScope(scope: StaffRequestScope): void {
+      if (typeof scope === 'object' && scope !== null) activeScopes.delete(scope);
+    },
+
+    async resolve(input: ResolveStaffContextInput, scope: StaffRequestScope): Promise<StaffContext> {
       if (
         input === null || typeof input !== 'object' ||
         !requireIdentifier(input.credential) ||
-        (input.outletSelector !== undefined && !requireIdentifier(input.outletSelector))
+        (input.outletSelector !== undefined && !requireIdentifier(input.outletSelector)) ||
+        typeof scope !== 'object' || scope === null || !activeScopes.has(scope)
       ) {
         throw new ApplicationError('VALIDATION_FAILED', INVALID);
       }
 
       try {
         const principal = await dependencies.credentials.verify(input.credential);
-        if (
-          !principal || !requireIdentifier(principal.accountId) ||
-          !requireIdentifier(principal.sessionId)
-        ) deny();
+        if (!principal || !requireIdentifier(principal.accountId) || !requireIdentifier(principal.sessionId)) deny();
 
         const binding = await dependencies.bindings.findActiveBinding({
           accountId: principal.accountId,
@@ -128,11 +128,9 @@ export function createStaffContextResolver(dependencies: StaffContextResolverDep
         });
         if (
           !binding || !requireIdentifier(binding.tenantId) ||
-          !requireIdentifier(binding.outletId) ||
-          !isRole(binding.role) || binding.role === 'guest' ||
-          binding.role === 'platform_operator' ||
-          !Number.isSafeInteger(binding.authorizationVersion) ||
-          binding.authorizationVersion < 1
+          !requireIdentifier(binding.outletId) || !isRole(binding.role) ||
+          binding.role === 'guest' || binding.role === 'platform_operator' ||
+          !Number.isSafeInteger(binding.authorizationVersion) || binding.authorizationVersion < 1
         ) deny();
 
         const role = binding.role as StaffRole;
@@ -147,10 +145,7 @@ export function createStaffContextResolver(dependencies: StaffContextResolverDep
           outletId: binding.outletId,
           at: verifiedAt,
         });
-        if (
-          shift !== null &&
-          (typeof shift !== 'object' || !requireIdentifier(shift.shiftId))
-        ) {
+        if (shift !== null && (typeof shift !== 'object' || !requireIdentifier(shift.shiftId))) {
           throw new ApplicationError('INTERNAL', INTERNAL);
         }
 
@@ -184,18 +179,19 @@ export function createStaffContextResolver(dependencies: StaffContextResolverDep
           networkVerification,
           contextVersion: binding.authorizationVersion,
         });
-        trustedContexts.add(context);
+        contextScopes.set(context, scope);
         return context;
       } catch (error) {
         if (error instanceof ApplicationError) throw error;
-        // Infrastructure errors fail closed without exposing adapter details.
         throw new ApplicationError('INTERNAL', INTERNAL);
       }
     },
 
-    /** True only for the exact frozen context object emitted by this resolver instance. */
-    isTrusted(context: unknown): context is StaffContext {
-      return typeof context === 'object' && context !== null && trustedContexts.has(context);
+    /** Exact object + exact still-open scope; copied, foreign or expired contexts fail. */
+    isTrusted(context: unknown, scope: StaffRequestScope): context is StaffContext {
+      return typeof context === 'object' && context !== null &&
+        typeof scope === 'object' && scope !== null &&
+        activeScopes.has(scope) && contextScopes.get(context) === scope;
     },
   });
 }

@@ -5,11 +5,23 @@ export interface NewStaffSessionRecord extends StaffSessionRecord {}
 export interface StaffSessionRepository {
  create(record:NewStaffSessionRecord):Promise<void>;
  findActiveByTokenHash(hash:string):Promise<ActiveStaffSessionRecord|null>;
- touch(input:{sessionId:string;at:number;idleExpiresAt:number}):Promise<boolean>;
+ /**
+  * Must be one atomic conditional database operation. Revalidate the session is
+  * unrevoked and unexpired, the joined account is ACTIVE, and both the session
+  * and current account credential versions equal credentialVersion. Update
+  * last_seen_at/idle_expires_at only if every predicate still holds. A prior
+  * findActiveByTokenHash result is not sufficient authorization for this write.
+  */
+ touch(input:{sessionId:string;credentialVersion:number;absoluteExpiresAt:number;at:number;idleExpiresAt:number}):Promise<boolean>;
  revokeById(input:{sessionId:string;at:number}):Promise<boolean>;
  revokeAllByAccount(input:{accountId:string;at:number}):Promise<number>;
- /** Atomically revoke old and insert replacement; rollback both on failure. */
- rotate(input:{oldSessionId:string;oldTokenHash:string;at:number;replacement:NewStaffSessionRecord}):Promise<boolean>;
+ /**
+  * In one transaction, lock/revalidate the old session and current account,
+  * require ACTIVE account, matching credential version, unrevoked session,
+  * expected idle/absolute expiry values and at before both expiries; then
+  * revoke old and insert replacement. Roll back both changes on any failure.
+  */
+ rotate(input:{oldSessionId:string;oldTokenHash:string;credentialVersion:number;expectedIdleExpiresAt:number;expectedAbsoluteExpiresAt:number;at:number;replacement:NewStaffSessionRecord}):Promise<boolean>;
 }
 export interface StaffSessionPolicy {readonly idleTimeoutMs:number;readonly absoluteTimeoutMs:number;}
 export interface StaffSessionServiceDependencies {readonly repository:StaffSessionRepository;readonly policy:StaffSessionPolicy;readonly now?:()=>number;}
@@ -33,7 +45,8 @@ export function createStaffSessionService(d:StaffSessionServiceDependencies){
  async function resolve(token:unknown):Promise<ResolvedStaffSession|null>{
   if(typeof token!=='string'||!TOKEN.test(token))return null;const at=clock(),x=await r.findActiveByTokenHash(hash(token));
   if(!x||!valid(x)||x.revokedAt!==null||x.accountStatus!=='ACTIVE'||x.credentialVersion!==x.currentCredentialVersion||at>=x.idleExpiresAt||at>=x.absoluteExpiresAt)return null;
-  const idle=Math.min(at+p.idleTimeoutMs,x.absoluteExpiresAt);if(!ts(idle)||!await r.touch({sessionId:x.sessionId,at,idleExpiresAt:idle}))return null;
+  const idle=Math.min(at+p.idleTimeoutMs,x.absoluteExpiresAt);
+  if(!ts(idle)||!await r.touch({sessionId:x.sessionId,credentialVersion:x.credentialVersion,absoluteExpiresAt:x.absoluteExpiresAt,at,idleExpiresAt:idle}))return null;
   return Object.freeze({sessionId:x.sessionId,accountId:x.accountId,credentialVersion:x.credentialVersion,idleExpiresAt:idle,absoluteExpiresAt:x.absoluteExpiresAt});
  }
  async function revoke(token:unknown):Promise<boolean>{if(typeof token!=='string'||!TOKEN.test(token))return false;const x=await r.findActiveByTokenHash(hash(token));if(!x||!valid(x)||x.revokedAt!==null)return false;return r.revokeById({sessionId:x.sessionId,at:clock()});}
@@ -42,7 +55,8 @@ export function createStaffSessionService(d:StaffSessionServiceDependencies){
   if(typeof token!=='string'||!TOKEN.test(token))return null;const at=clock(),old=await r.findActiveByTokenHash(hash(token));
   if(!old||!valid(old)||old.revokedAt!==null||old.accountStatus!=='ACTIVE'||old.credentialVersion!==old.currentCredentialVersion||at>=old.idleExpiresAt||at>=old.absoluteExpiresAt)return null;
   const next=randomBytes(32).toString('base64url'),replacement=Object.freeze({...base(old.accountId,old.credentialVersion,at,old.absoluteExpiresAt),tokenHash:hash(next)});
-  if(!await r.rotate({oldSessionId:old.sessionId,oldTokenHash:old.tokenHash,at,replacement}))return null;return output(replacement,next);
+  if(!await r.rotate({oldSessionId:old.sessionId,oldTokenHash:old.tokenHash,credentialVersion:old.credentialVersion,expectedIdleExpiresAt:old.idleExpiresAt,expectedAbsoluteExpiresAt:old.absoluteExpiresAt,at,replacement}))return null;
+  return output(replacement,next);
  }
  return Object.freeze({create,resolve,revoke,revokeAll,rotate});
 }

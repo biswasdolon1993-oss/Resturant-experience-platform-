@@ -3,10 +3,10 @@ import test from 'node:test';
 import { ApplicationError } from './errors.ts';
 import { createStaffContextResolver } from './identity-context-resolver.ts';
 
-function setup(shift: { shiftId: string } | null = { shiftId: 'shift-1' }) {
+function setup(shift: { shiftId: string } | null = { shiftId: 'shift-1' }, outletId = 'o1') {
   const resolver = createStaffContextResolver({
     credentials: { verify: async (credential) => credential === 'valid' ? { accountId: 'a1', sessionId: 's1' } : null },
-    bindings: { findActiveBinding: async () => ({ tenantId: 't1', outletId: 'o1', role: 'manager', authorizationVersion: 2 }) },
+    bindings: { findActiveBinding: async () => ({ tenantId: 't1', outletId, role: 'manager', authorizationVersion: 2 }) },
     shifts: { findActiveShift: async () => shift },
     policies: { verifyDevice: async () => 'VERIFIED', verifyNetwork: async () => 'NOT_REQUIRED' },
     now: () => 1_800_000_000_000,
@@ -18,7 +18,7 @@ const input = { credential: 'valid' };
 test('binds a resolved frozen context to its exact live request scope', async () => {
   const resolver = setup();
   const scope = resolver.beginRequestScope();
-  const context = await resolver.resolve(input, scope);
+  const context = await resolver.resolve({ ...input, outletSelector: 'o1' }, scope);
   assert.equal(resolver.isTrusted(context, scope), true);
   assert.equal(Object.isFrozen(context), true);
 });
@@ -35,7 +35,7 @@ test('rejects copied contexts and contexts paired with another request scope', a
 test('closing a request scope immediately invalidates its context', async () => {
   const resolver = setup();
   const scope = resolver.beginRequestScope();
-  const context = await resolver.resolve(input, scope);
+  const context = await resolver.resolve({ ...input, outletSelector: 'o1' }, scope);
   resolver.closeRequestScope(scope);
   assert.equal(resolver.isTrusted(context, scope), false);
 });
@@ -44,7 +44,7 @@ test('does not resolve against an unrecognized or closed request scope', async (
   const resolver = setup();
   const scope = resolver.beginRequestScope();
   resolver.closeRequestScope(scope);
-  await assert.rejects(() => resolver.resolve(input, scope), (e: unknown) =>
+  await assert.rejects(() => resolver.resolve({ ...input, outletSelector: 'o1' }, scope), (e: unknown) =>
     e instanceof ApplicationError && e.code === 'VALIDATION_FAILED');
 });
 
@@ -59,7 +59,7 @@ test('does not trust contexts from another resolver instance', async () => {
 test('retains optional-shift semantics within a request scope', async () => {
   const resolver = setup(null);
   const scope = resolver.beginRequestScope();
-  const context = await resolver.resolve(input, scope);
+  const context = await resolver.resolve({ ...input, outletSelector: 'o1' }, scope);
   assert.equal(context.shiftId, null);
   assert.equal(resolver.isTrusted(context, scope), true);
 });
@@ -67,6 +67,22 @@ test('retains optional-shift semantics within a request scope', async () => {
 test('fails closed when credential verification denies the request', async () => {
   const resolver = setup();
   const scope = resolver.beginRequestScope();
-  await assert.rejects(() => resolver.resolve({ credential: 'bad' }, scope), (e: unknown) =>
+  await assert.rejects(() => resolver.resolve({ credential: 'bad', outletSelector: 'o1' }, scope), (e: unknown) =>
+    e instanceof ApplicationError && e.code === 'FORBIDDEN');
+});
+
+test('requires an explicit outlet selector before resolving staff context', async () => {
+  const resolver = setup();
+  const scope = resolver.beginRequestScope();
+  await assert.rejects(() => resolver.resolve({ credential: 'valid' } as never, scope), (e: unknown) =>
+    e instanceof ApplicationError && e.code === 'VALIDATION_FAILED');
+  await assert.rejects(() => resolver.resolve({ credential: 'valid', outletSelector: '   ' }, scope), (e: unknown) =>
+    e instanceof ApplicationError && e.code === 'VALIDATION_FAILED');
+});
+
+test('rejects a binding that does not match the explicitly selected outlet', async () => {
+  const resolver = setup({ shiftId: 'shift-1' }, 'different-outlet');
+  const scope = resolver.beginRequestScope();
+  await assert.rejects(() => resolver.resolve({ credential: 'valid', outletSelector: 'o1' }, scope), (e: unknown) =>
     e instanceof ApplicationError && e.code === 'FORBIDDEN');
 });

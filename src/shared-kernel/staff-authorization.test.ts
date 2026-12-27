@@ -30,7 +30,7 @@ const resource = { tenantId: 't1', outletId: 'o1', id: 'menu-1' };
 test('allows an operation when trust, permission, shift and resource scope all pass', async () => {
   const { resolver, authorizer } = setup();
   const scope = resolver.beginRequestScope();
-  const context = await resolver.resolve({ credential: 'valid' }, scope);
+  const context = await resolver.resolve({ credential: 'valid', outletSelector: 'o1' }, scope);
   await assert.doesNotReject(() => authorizer.authorize({ context, requestScope: scope, operation: 'menu.update', resource }));
 });
 
@@ -43,7 +43,7 @@ test('denies a forged or copied context before resource access', async () => {
     resourceScopes: { isAllowed: async () => { checks++; return true; } },
   });
   const scope = resolver.beginRequestScope();
-  const context = await resolver.resolve({ credential: 'valid' }, scope);
+  const context = await resolver.resolve({ credential: 'valid', outletSelector: 'o1' }, scope);
   await assert.rejects(() => authorizer.authorize({ context: { ...context }, requestScope: scope, operation: 'dashboard.read', resource }), (e: unknown) =>
     e instanceof ApplicationError && e.code === 'FORBIDDEN');
   assert.equal(checks, 0);
@@ -52,7 +52,7 @@ test('denies a forged or copied context before resource access', async () => {
 test('denies missing permissions and unknown operations', async () => {
   const { resolver, authorizer } = setup();
   const scope = resolver.beginRequestScope();
-  const context = await resolver.resolve({ credential: 'valid' }, scope);
+  const context = await resolver.resolve({ credential: 'valid', outletSelector: 'o1' }, scope);
   await assert.rejects(() => authorizer.authorize({ context, requestScope: scope, operation: 'unknown', resource }), (e: unknown) =>
     e instanceof ApplicationError && e.code === 'FORBIDDEN');
   const missingPermissionAuthorizer = createStaffAuthorizer({
@@ -70,7 +70,7 @@ test('denies missing permissions and unknown operations', async () => {
 test('enforces shift policy per operation rather than per staff login', async () => {
   const { resolver, authorizer } = setup(null);
   const scope = resolver.beginRequestScope();
-  const context = await resolver.resolve({ credential: 'valid' }, scope);
+  const context = await resolver.resolve({ credential: 'valid', outletSelector: 'o1' }, scope);
   await assert.doesNotReject(() => authorizer.authorize({ context, requestScope: scope, operation: 'dashboard.read', resource }));
   await assert.rejects(() => authorizer.authorize({ context, requestScope: scope, operation: 'menu.update', resource }), (e: unknown) =>
     e instanceof ApplicationError && e.code === 'FORBIDDEN');
@@ -79,7 +79,7 @@ test('enforces shift policy per operation rather than per staff login', async ()
 test('denies cross-tenant or cross-outlet resources using authoritative scope checker', async () => {
   const { resolver, authorizer } = setup();
   const scope = resolver.beginRequestScope();
-  const context = await resolver.resolve({ credential: 'valid' }, scope);
+  const context = await resolver.resolve({ credential: 'valid', outletSelector: 'o1' }, scope);
   await assert.rejects(() => authorizer.authorize({ context, requestScope: scope, operation: 'menu.update', resource: { tenantId: 'other', outletId: 'o1' } }), (e: unknown) =>
     e instanceof ApplicationError && e.code === 'FORBIDDEN');
 });
@@ -92,7 +92,7 @@ test('denies when resource-scope adapter fails closed without leaking details', 
     resourceScopes: { isAllowed: async () => { throw new Error('database secret'); } },
   });
   const scope = resolver.beginRequestScope();
-  const context = await resolver.resolve({ credential: 'valid' }, scope);
+  const context = await resolver.resolve({ credential: 'valid', outletSelector: 'o1' }, scope);
   await assert.rejects(() => authorizer.authorize({ context, requestScope: scope, operation: 'dashboard.read', resource }), (e: unknown) =>
     e instanceof ApplicationError && e.code === 'INTERNAL' && !e.message.includes('secret'));
 });
@@ -100,7 +100,7 @@ test('denies when resource-scope adapter fails closed without leaking details', 
 test('rejects authorization after the request scope is closed', async () => {
   const { resolver, authorizer } = setup();
   const scope = resolver.beginRequestScope();
-  const context = await resolver.resolve({ credential: 'valid' }, scope);
+  const context = await resolver.resolve({ credential: 'valid', outletSelector: 'o1' }, scope);
   resolver.closeRequestScope(scope);
   await assert.rejects(() => authorizer.authorize({ context, requestScope: scope, operation: 'dashboard.read', resource }), (e: unknown) =>
     e instanceof ApplicationError && e.code === 'FORBIDDEN');

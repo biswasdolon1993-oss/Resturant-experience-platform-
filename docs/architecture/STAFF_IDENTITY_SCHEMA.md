@@ -21,7 +21,7 @@ This document defines a relational design for review. It does not create tables,
 - Identifier changes require verification before the new identifier becomes the account's active login identifier.
 - One staff account may have memberships at multiple outlets. Each membership has its own role and status.
 
-Global uniqueness is an identifier rule. It does **not** decide whether an account may belong to more than one tenant.
+Global uniqueness is an identifier rule. The MVP tenant boundary is also explicit: **one staff account belongs to exactly one tenant**. An account may have memberships at multiple outlets only within that tenant. Cross-tenant membership and cross-tenant staff login are not supported in the MVP.
 
 ### 1.2 Existing authorization invariants
 
@@ -33,11 +33,20 @@ Global uniqueness is an identifier rule. It does **not** decide whether an accou
 - Tenant/outlet resource checks remain mandatory after role permission checks.
 - AI agents receive no staff accounts, sessions, roles, or permissions of their own.
 
-### 1.3 Tenant boundary that must be reconciled
+### 1.3 Approved tenant boundary and identity bootstrap
 
-The current Foundation says a staff account belongs to a tenant, while O-32 leaves cross-tenant login/membership open. This proposal therefore models an account as tenant-owned and allows multiple outlet memberships **within that tenant**. It does not silently enable cross-tenant membership.
+The MVP decision is **one staff account belongs to one tenant**. The account may have active memberships at multiple outlets belonging to that tenant, with a separately assigned role at each outlet. Cross-tenant staff membership and cross-tenant login are not supported. The global email/phone unique indexes remain SaaS-wide.
 
-There is also a bootstrap question: a staff member can authenticate before selecting an outlet, but the current Foundation says tenant-business repository operations require verified `tenantId` and `outletId`. An account-level session lookup may occur before an outlet is selected. Before E2, the architecture must explicitly define this narrow identity-bootstrap operation and its tenant-scoping guarantees, or change the login flow to select a verified outlet before session creation. Do not weaken the general tenant/outlet invariant to solve this implicitly.
+The approved login flow authenticates the staff account **before** an outlet is selected. It then creates an account-wide session scoped to the account's single tenant. This requires a narrowly defined identity-bootstrap path, not a general exception to tenant/outlet isolation:
+
+1. The login identifier is normalized and looked up through the global unique staff-identifier index. The account row supplies the authoritative `account_id` and `tenant_id`; neither is accepted from the client.
+2. Credential verification is performed for that exact account. On success, the server creates a session tied to the account and its tenant. The session is not yet bound to an outlet.
+3. An authenticated outlet-discovery operation may list only the active outlet memberships belonging to that account and tenant. It must return no menus, orders, customer records, staff rosters, analytics, or other outlet business data.
+4. The client may submit an outlet selector, but the server verifies it against the account's active membership rows within the session tenant. The server derives the authoritative `tenantId`, `outletId`, role, authorization version, and permissions from those rows.
+5. Only after successful outlet selection does the server create the normal outlet-scoped StaffContext/request scope. Every protected business operation then follows the existing verified tenant-plus-outlet query and resource-scope rules.
+6. Switching outlets re-runs membership verification and creates a new outlet-scoped request context. It does not change the session tenant or allow selection outside the account's tenant.
+
+The bootstrap path is limited to authentication, session verification, and the account's own membership discovery/selection. It must use dedicated identity-module repository operations, parameterized queries, and server-derived account/tenant values. It must not expose a generic tenant-wide repository API or allow a missing `outletId` to pass through ordinary business repositories. Failed or ambiguous membership selection denies access; the server must never guess an outlet.
 
 ---
 
@@ -71,7 +80,7 @@ The existing `audit` module remains the owner of the platform-wide tamper-eviden
 
 Proposed constraints and indexes:
 
-- Primary key: `(tenant_id, account_id)`; also expose a unique `account_id` if globally unique UUID lookup is needed by current contracts.
+- Primary key: `(tenant_id, account_id)` and a unique constraint on `account_id`. The globally unique account ID supports the current credential/session contracts, which carry `accountId` without a client-supplied tenant. The account-to-tenant lookup is a restricted identity-bootstrap operation only.
 - Check: at least one of `email_normalized` or `phone_e164` is non-null.
 - Partial unique index on `email_normalized` where it is not null. This index is global, not tenant-prefixed, to enforce the approved SaaS-wide uniqueness rule.
 - Partial unique index on `phone_e164` where it is not null. This index is also global.
@@ -111,7 +120,7 @@ Every session resolution must join the current account row and require: account 
 
 Rotation must be one database transaction: lock and revalidate the old session and current account; require the expected old expiry values and a still-valid session; revoke the old token and insert the replacement; roll back both changes if either step fails. Concurrent rotations must not produce two valid replacements.
 
-**Open:** whether sessions are account-wide within a tenant or bound to a selected outlet. The current service contract creates a session from `accountId` and `credentialVersion` only. If sessions become outlet-bound, the authentication service contract and login flow must be changed before E2. This decision must also resolve the identity-bootstrap tenant/outlet question in §1.3.
+**Approved:** sessions are account-wide within the account's single tenant and are not bound to a selected outlet. This matches the current service contract, which creates a session from `accountId` and `credentialVersion` only. The session's tenant is derived from the authoritative account row during creation and resolution. The client cannot select or change the session tenant. Outlet membership and role are selected and revalidated separately for each outlet-scoped request.
 
 ### 2.3 `staff_outlet_memberships`
 
@@ -138,7 +147,7 @@ Proposed constraints and indexes:
 
 A staff member can have different roles at different outlets. A role change increments `authorization_version`; protected requests re-read the current binding, so a stale session or previously resolved context cannot preserve old permissions.
 
-**Open:** whether a single account may hold memberships in multiple tenants (O-32). This schema proposal does not authorize that behavior.
+**Decided for MVP:** a single account may not hold memberships in multiple tenants. It may hold memberships in multiple outlets within its one tenant. This preserves the existing tenant-owned staff-account boundary.
 
 ### 2.4 `staff_shifts`
 
@@ -229,7 +238,7 @@ Security-event rules:
 
 No migration is included in E1. After this design is reviewed and approved:
 
-1. Resolve the open decisions in §1.3 and §2.2, and confirm tenant/outlet record classification against FOUNDATION §4.1.
+1. Confirm tenant/outlet record classification against FOUNDATION §4.1 and design the dedicated identity-bootstrap repository operations described in §1.3.
 2. Inspect the actual tenant/outlet registry schema and define exact composite foreign keys. Do not guess table or key names.
 3. Decide UUID generation ownership, PostgreSQL enum-versus-CHECK convention, migration tooling, and database roles.
 4. Plan duplicate-identifier detection and a safe remediation process before creating global unique indexes.
@@ -246,7 +255,7 @@ No migration is included in E1. After this design is reviewed and approved:
 - Production password hashing implementation or password reset/verification-token flows.
 - HTTP framework wiring, cookie middleware, CSRF implementation, or login rate limiting.
 - Manager roster UI or the AI Staff Identity & Roster Monitor.
-- Cross-tenant staff membership approval.
+- Cross-tenant staff membership and cross-tenant staff login (not supported in the MVP).
 - Tamper-evident audit-ledger implementation.
 - Production deployment, secrets, backups, RLS enablement, and operational monitoring.
 

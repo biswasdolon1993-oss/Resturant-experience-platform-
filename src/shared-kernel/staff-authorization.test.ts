@@ -55,8 +55,16 @@ test('denies missing permissions and unknown operations', async () => {
   const context = await resolver.resolve({ credential: 'valid' }, scope);
   await assert.rejects(() => authorizer.authorize({ context, requestScope: scope, operation: 'unknown', resource }), (e: unknown) =>
     e instanceof ApplicationError && e.code === 'FORBIDDEN');
-  await assert.rejects(() => authorizer.authorize({ context, requestScope: scope, operation: 'menu.update', resource }), (e: unknown) =>
-    e instanceof ApplicationError && e.code === 'FORBIDDEN');
+  const missingPermissionAuthorizer = createStaffAuthorizer({
+    isTrustedContext: resolver.isTrusted,
+    operations: {
+      'owner.grant': { permission: 'role:grant:owner', requiresActiveShift: false },
+    },
+    resourceScopes: { isAllowed: async () => true },
+  });
+  await assert.rejects(() => missingPermissionAuthorizer.authorize({
+    context, requestScope: scope, operation: 'owner.grant', resource,
+  }), (e: unknown) => e instanceof ApplicationError && e.code === 'FORBIDDEN');
 });
 
 test('enforces shift policy per operation rather than per staff login', async () => {

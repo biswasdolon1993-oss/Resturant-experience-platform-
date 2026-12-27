@@ -18,10 +18,10 @@ Status: Draft for Batch 1. Companion to `FOUNDATION.md`. Decision status tags fo
 | Module | Responsibility | Owns (state) |
 |---|---|---|
 | `shared-kernel` | Identifiers, error types, permission names, Zod primitives, domain event contracts, request-context type. No business logic. | Nothing persistent. |
-| `identity` | Staff accounts, password verification, sessions, role assignments within a restaurant. | Staff accounts, roles, sessions. |
-| `tenancy` | Tenant and restaurant records, restaurant settings (including AI feature enablement and limits, §4.8), tenant-context resolution. Branch level reserved (O-8). | Tenants, restaurants, settings. |
+| `identity` | Staff accounts, password verification, sessions, role assignments within a tenant/outlet. | Staff accounts, role bindings, sessions. |
+| `tenancy` | Tenant and outlet records, restaurant/property settings (including AI feature enablement and limits, §4.8), and verified tenant/outlet-context resolution. | Tenants, outlets, settings. |
 | `catalog` | Menu categories and items, customization option definitions and rules, prices, availability, item-to-station mapping. | Menu, options, rules, prices. |
-| `tables` | Tables, table QR tokens, table sessions (start, resume, expire), session resolution for guests. | Tables, token records, table sessions. |
+| `tables` | Phase 2 onward, owns `ServiceUnit` records and service-unit QR tokens/sessions. The restaurant MVP initially creates `TABLE` service units; `ROOM` and `LOUNGE` are reserved for later hospitality workflows. | Service units, token records, service-unit sessions. |
 | `ordering` | Order drafts, submission, order lines with immutable snapshots, line status, modification and cancellation rules. | Orders, order lines, snapshots. |
 | `kitchen` | Creates kitchen tickets from submitted orders, station queues, preparation status transitions. | Tickets, ticket items, station state. |
 | `assistance` | Guest assistance requests and their lifecycle. | Assistance requests. |
@@ -248,10 +248,11 @@ These apply to Order AI, Table Assistance AI and any future agent that receives 
 ### 5.1 Principles [Decided]
 
 1. The backend is the only authority for state changes. Clients send intents; the backend validates and records.
-2. Every route and command declares the permissions it requires. A missing declaration denies access.
-3. Tenant scope is applied to every read and write (FOUNDATION §4.1). Requests for resources outside the caller's tenant return "not found".
-4. Actions are attributed to an actor: a staff user, a guest table session, or the system (for event-driven work). AI never appears as an actor. Where AI influenced an action, the audit record references the AI invocation ID.
-5. A user cannot grant a permission they do not hold, and nobody can change their own role. The manager and owner boundary is defined in §5.4.
+2. Every tenant-business operation receives verified `tenantId` and `outletId` scope. Both are derived server-side; client-supplied scope is never authoritative.
+3. Every route and command declares the permissions it requires. A missing declaration denies access.
+4. Verified tenant and outlet scope is applied to every tenant-business read and write (FOUNDATION §4.1). Outlet-scoped queries constrain both `tenant_id` and `outlet_id`; requests for resources outside either scope return "not found".
+5. Actions are attributed to a staff user, guest service-unit session, or system workflow. AI never appears as an actor. Where AI influenced an action, the audit record references the AI invocation ID.
+6. A user cannot grant a permission they do not hold, and nobody can change their own role. The manager and owner boundary is defined in §5.4.
 
 ### 5.2 Actors and permission sets (initial)
 
@@ -311,7 +312,7 @@ Notes:
 
 ### 5.4 Staff role hierarchy and the manager/owner boundary [Decided]
 
-Roles within a restaurant, highest first: **Owner**, **Manager**, then **Waiter** and **Kitchen staff**. Waiters and kitchen staff are peers and manage no one. Manager-level permissions are held by managers and owners. Owner-only permissions are held only by owners. A manager never holds an owner-only permission.
+Roles within an outlet, highest first: **Owner**, **Manager**, then **Waiter** and **Kitchen staff**. Waiters and kitchen staff are peers and manage no one. Manager-level permissions are held by managers and owners. Owner-only permissions are held only by owners. A manager never holds an owner-only permission.
 
 Permission split for staff management (`staff:manage:staff`, `staff:manage:managers`, with `role:grant:owner` and `restaurant:settings:write` alongside):
 
@@ -339,11 +340,11 @@ Backend validation for every staff-management command, enforced in the `identity
 Setting an order line to `SERVED` is the only transition that records food as delivered to a guest. There is exactly one path to it.
 
 - **Who may do it.** Holders of `line:serve` within their table scope: waiters, managers and owners. Kitchen staff, guests and AI components cannot. For a waiter, table scope is the open O-24 and O-36 question described under Scope.
-- **Scope.** The line must belong to a table session in the actor's tenant, and in the actor's branch once branches exist (O-8).
+- **Scope.** The line must belong to a service-unit session in the actor's verified tenant and outlet. The service unit must be within the actor's current outlet scope.
 - **Role permission and table scope are separate checks.** `line:serve` is necessary but not sufficient. Holding it does not give a waiter access to every table. The actor must also be within the table's section scope. Which floor or waiter may serve which lines is recorded as O-24, and the section-assignment structure that the scope check depends on is recorded as O-36. Both are Open. No single-waiter, multi-waiter or handoff model is assumed here.
 - **Precondition.** The line must be `READY`. Serving a line in `SUBMITTED` or `IN_PREPARATION` is a `CONFLICT_STATE` error.
 - **Backend validation.** The command reads the current line and its version. It checks permission, scope and precondition, then applies the change in the same transaction, and only if the version still matches. A version mismatch returns `CONFLICT_STATE`. A repeated serve command for a line that is already `SERVED` returns the existing state, makes no second change and writes no second audit record.
-- **Audit.** Each successful transition writes one audit record: actor ID, actor role, tenant, branch, order line ID, previous state, new state, time and client request ID.
+- **Audit.** Each successful transition writes one audit record: actor ID, actor role, `tenant_id`, `outlet_id`, service-unit ID, order line ID, previous state, new state, time and client request ID.
 - **No state reversal in the MVP.** A correction to a served line is a manager action, audited separately. Whether any correction is permitted is governed by O-19.
 - **Task completion is not a serving path.** Completing a serve-related waiter task happens as a consequence of serving the line. It never sets line state on its own.
 - **Guest visibility.** The guest sees `SERVED` when the state changes. This is the line state. It is not a claim that the guest is eating (§6.9).
@@ -351,7 +352,7 @@ Setting an order line to `SERVED` is the only transition that records food as de
 ### 5.6 Verified request context and current-role verification [Decided]
 
 1. For every staff request, `transport` verifies the session credential and then calls the `identity` context resolver. The resolver reads from storage, within that request, the staff account's status (active or deactivated) and its current role binding for the restaurant.
-2. The resolver returns a `StaffContext`: account ID, tenant ID, branch scope, current role, the permissions that role grants (from the permission map defined in `shared-kernel`), session ID and a context version. Modules receive this object. They never call `identity`.
+2. The resolver returns a `StaffContext`: account ID, verified `tenantId` and `outletId`, current role, the permissions that role grants (from the permission map defined in `shared-kernel`), session ID and a context version. Modules receive this object. They never call `identity`.
 3. Protected commands and queries require a `StaffContext` produced in the same request. A context from a cache, an earlier request, a stored session, an event or the client is never accepted.
 4. No cache of account status or role binding is used. Any future cache requires a recorded decision that includes synchronous invalidation on role change and on deactivation.
 5. Demotion, deactivation and permission changes take effect on the next protected command, because that command re-resolves the account. A deactivated account's credentials are refused at that point.
@@ -362,14 +363,14 @@ Setting an order line to `SERVED` is the only transition that records food as de
 
 ## 6. Important operational workflows
 
-### 6.1 Guest opens a table
+### 6.1 Guest opens a service unit
 
-1. Guest scans the table QR code. The link contains a signed, opaque table token.
-2. `transport` asks `tables` to resolve the token. Invalid or rotated tokens are refused with the same generic error as an unknown token. Resolution attempts are rate-limited (O-27).
-3. `tables` starts or resumes a table session and returns a session credential bound to that table session and tenant.
-4. `transport` returns the menu for the tenant. Menu responses contain no staff, order or guest data.
+1. Guest scans the QR code for a service unit. In the restaurant MVP this is a table (`ServiceUnitType = TABLE`); future hospitality workflows may use `ROOM` or `LOUNGE`. The link contains a signed, opaque service-unit token.
+2. `transport` asks `tables` to resolve the token. Resolution establishes the service unit's `tenant_id` and `outlet_id`; invalid or rotated tokens are refused with the same generic error as an unknown token. Resolution attempts are rate-limited (O-27).
+3. `tables` starts or resumes a service-unit session and returns a session credential bound to that session, service unit, tenant and outlet.
+4. `transport` returns the menu for the resolved outlet. Menu responses contain no staff, order or guest data.
 5. If a manager ends the session, its credential stops working immediately. The guest sees a neutral "session ended, please ask staff" message. Orders already placed remain in the record. Assistance requests follow §6.5.
-6. Every later guest request is filtered by the table session in the credential (FOUNDATION §4.4). A resource identifier from another session returns "not found".
+6. Every later guest request is filtered by the service-unit session and verified tenant/outlet scope in the credential (FOUNDATION §4.4). A resource identifier from another session or outlet returns "not found".
 
 ### 6.2 Guest places an order
 
@@ -663,13 +664,13 @@ Timeouts and budgets are configuration with proposed defaults (O-21).
 
 ## 9. Consistency with FOUNDATION
 
-- The five agents, their authority limits, the AI-failure principle and tenant scoping in this document match `FOUNDATION.md` §3.2, §4.1, §4.3 and §4.6.
+- The five agents, their authority limits, the AI-failure principle and tenant/outlet scoping in this document match `FOUNDATION.md` §3.2, §4.1, §4.3 and §4.6.
 - Permission names and role scope match FOUNDATION §4.3. The canonical permission list is §5.2 of this document, and FOUNDATION §4.3 refers to it.
 - Owner and manager AI authority match across documents: managers disable AI features (`ai:feature:disable`); owners enable them and set restaurant-level limits (`ai:feature:enable`, `ai:limits:write`). Deployment-wide ceilings are O-31 (FOUNDATION §4.3, this document §4.8).
 - Open decisions use one shared sequence. FOUNDATION §7 holds O-1 to O-17, O-27, O-31 and O-32. This document holds O-18 to O-26, O-28 to O-30 and O-33 to O-43. No ID is reused. The reference to O-28 in FOUNDATION §4.4 points to this document.
 - The floor map is described in FOUNDATION §1.2 and §3.3 and detailed in §6.9–§6.11. It adds the `floor` module and no agent. The count of AI agents stays at five.
 - FOUNDATION §1.2 cross-references the floor-map open and proposed items: O-33 to O-36 (open), O-39 (proposed), O-40 (open), O-41 (proposed, pending owner confirmation), O-42 and O-43 (open). Every one of those IDs is defined in §8 of this document.
-- Floor projection, change-log and version records are tenant-owned, and they are classified as such in FOUNDATION §4.1.
-- Recommendation records (§6.6) are the only stored AI output that users act on, and they never change operational state. AI invocations are stored only as audit metadata (§4.0). Current-role verification (§5.6) is referenced from FOUNDATION §4.5.
+- Floor projection, change-log and version records are outlet-scoped tenant-owned records and are classified as such in FOUNDATION §4.1.
+- Recommendation records (§6.6) are the only stored AI output that users act on, and they never change operational state. AI invocations are stored only as audit metadata (§4.0). Current-role verification (§5.6) is referenced from FOUNDATION §4.5. The `ServiceUnit` abstraction is planned from Phase 2; the restaurant MVP begins with `TABLE`.
 - Outbox transactions T1–T4 are conditional on O-18, and T5 is conditional on O-39 (§3.4). Neither is presented as an approved decision.
 - The manager-first principle (FOUNDATION §1.5) is reflected in §3.4 (manager visibility of failures), §4.0 (human confirmation and agent disablement), §6.5 (collapsed duplicate requests and no silent removal of unresolved requests), and §6.8 (dashboards show only permitted data).

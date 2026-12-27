@@ -30,8 +30,8 @@ The Restaurant Experience & Operations Platform lets a restaurant take orders fr
 
 ### 1.3 Actors
 
-- **Guest** — anonymous, table-bound session. No account in the MVP (see Open Decision O-1).
-- **Waiter** — floor staff, scoped to one restaurant (and branch, if branches exist) and to their assigned sections on the floor map.
+- **Guest** — anonymous, service-unit-bound session. The restaurant MVP uses a table service unit; no account is required (see Open Decision O-1).
+- **Waiter** — floor staff, scoped to one tenant and one outlet, and to their assigned sections on that outlet's floor map.
 - **Kitchen staff** — sees tickets for their station(s); updates preparation status.
 - **Restaurant manager** — manages menu, tables, dining-area layout, section assignments and staff in their restaurant; cancels tickets and orders; can disable AI features; sees operational dashboards and the full floor map.
 - **Restaurant owner** — as manager, plus restaurant-level configuration, reporting, enabling AI features and setting restaurant-level AI limits.
@@ -136,7 +136,7 @@ Everything required (runtime, database, realtime, AI mock logic, testing) must r
 
 | Surface | Users | Authentication | Notes |
 |---|---|---|---|
-| Guest app | Guests | Table session token (issued on QR scan) | Read-only menu for other tables; can act only on its own table session. |
+| Guest app | Guests | Service-unit session token (issued on QR scan; `TABLE` in the restaurant MVP) | Read-only menu for other service units; can act only on its own service-unit session. |
 | Staff app | Waiters, kitchen, managers, owners | Staff login with role | Role determines visible screens and actions. Includes the live floor map: waiters see their assigned sections, managers and owners see all sections. |
 | Kitchen display | Kitchen staff | Staff login bound to a station | Same staff app, restricted view. |
 | Platform admin | Platform operator | Separate operator login (O-2) | Minimal scope: tenant provisioning. |
@@ -147,28 +147,29 @@ Everything required (runtime, database, realtime, AI mock logic, testing) must r
 
 ### 4.1 Tenancy model [Decided]
 
-- A **tenant** is a restaurant business. A **branch** belongs to a tenant, if branches are supported (O-8).
-- Every tenant-owned row carries `tenant_id`. Branch-scoped rows also carry `branch_id` where applicable (O-8).
-- `tenant_id` is derived only from the authenticated principal or the verified table token. It is never accepted from request bodies, query strings or client-side state as the source of truth.
-- Cross-tenant reads and writes are forbidden at the service layer, and every repository query takes a tenant context as a required parameter.
-- **Record classification.** Every persisted record has exactly one ownership class, and no record may be created without one. The classes are mutually exclusive. Branch scope is a subtype of tenant ownership, not a separate class:
-  - *Tenant-owned* — carries `tenant_id`. This covers staff accounts and role bindings, tables, floor layouts, assignments and version counters, floor display projections and change-log entries, table sessions, token records, menu and option records, orders, lines and snapshots, tickets, assistance requests, waiter tasks and recommendation records, game sessions, outbox rows, processed-event records, and tenant audit records.
-  - *Branch-scoped subtype of tenant-owned* — a tenant-owned record that also carries `branch_id` where branches exist (O-8). It is governed by every tenant-owned rule. It is not a fifth class.
+- A **tenant** is the hospitality business or operating company. An **outlet** is a restaurant, cafe, hotel property or other operating location belonging to that tenant.
+- Tenant-owned records carry `tenant_id`. Outlet-scoped operational records carry both `tenant_id` and `outlet_id`; `outlet_id` is never treated as globally unique or trusted without its tenant.
+- Every tenant-business repository operation requires a verified `tenantId` and `outletId` context. Outlet-scoped SQL reads and writes constrain both columns in the same query. Tenant-wide records use an explicitly authorized tenant-level operation that still receives both values and verifies that the outlet belongs to the tenant; there is no unscoped tenant fallback.
+- `tenant_id` and `outlet_id` are derived only from the authenticated staff binding, verified guest service-unit session, or explicitly scoped system workflow. They are never accepted from request bodies, query strings or client-side state as the source of truth.
+- Cross-tenant and cross-outlet reads and writes are forbidden at the service layer. Repository APIs require scope as a parameter; resource IDs alone never establish authority.
+- **Record classification.** Every persisted record has exactly one ownership class, and no record may be created without one. The classes are mutually exclusive. Outlet scope is a subtype of tenant ownership, not a separate class:
+  - *Tenant-owned* — carries `tenant_id`. This covers tenant configuration and the tenant registry's business identity. Access to tenant-wide records still requires a verified tenant/outlet request context and an explicitly authorized tenant-level operation.
+  - *Outlet-scoped subtype of tenant-owned* — carries both `tenant_id` and `outlet_id`. This covers outlet staff bindings, service units, floor layouts, assignments and version counters, floor display projections and change-log entries, service-unit sessions and token records, menus and options, orders, lines and snapshots, tickets, assistance requests, waiter tasks and recommendation records, game sessions, outbox rows, processed-event records, and outlet audit records. It is governed by every tenant-owned rule. It is not a fifth class.
   - *Global registry* — the tenant registry itself: one row per restaurant business with identifier, name, status and creation time. It holds no restaurant business data. It is the only record class readable without a tenant context, and only for tenant resolution and provisioning.
   - *Platform-scoped* — platform operator accounts, and an operator audit stream that records operator actions such as tenant provisioning. It carries no tenant business data.
   - *Deployment configuration* — settings that are not stored per tenant, such as signing keys and deployment-wide limits. Tenant APIs cannot read them.
 - **Exceptions cannot bypass isolation.** Global-registry and platform-scoped records never contain tenant business data, and no platform-operator read joins them to tenant business data. Tenant business data is readable only with that tenant's context, including for platform operators (O-2).
-- **Staff accounts are tenant-owned.** Whether one login may span several restaurants is open (O-32).
+- **Staff identity and outlet binding are distinct.** A staff account belongs to a tenant; its active role binding and request context identify the outlet for the current operation. Whether one login may span several tenants is open (O-32).
 - **Classification is part of design.** A new table or record type is classified in these documents before it is created. Unclassified records are not permitted.
 
 ### 4.2 Defense in depth [Proposed]
 
 - Application-layer scoping is mandatory.
-- PostgreSQL row-level security (RLS) keyed on a session-scoped tenant setting is proposed as a second layer (O-9). If adopted, it must be tested with negative cases (wrong tenant returns zero rows).
+- PostgreSQL row-level security (RLS) keyed on session-scoped tenant and outlet settings is proposed as a second layer (O-9). If adopted, it must be tested with negative cases (wrong tenant or outlet returns zero rows).
 
 ### 4.3 Least privilege and roles
 
-- Authorization is role-based per restaurant, expressed as explicit permission names (for example `order:read:floor`, `ticket:status:update:station`, `task:confirm`). The complete list and the holder of each permission are in `MODULES.md` §5.2. Each permission name is defined once in `shared-kernel`.
+- Authorization is role-based per outlet, expressed as explicit permission names (for example `order:read:floor`, `ticket:status:update:station`, `task:confirm`). The complete list and the holder of each permission are in `MODULES.md` §5.2. Each permission name is defined once in `shared-kernel`.
 - Each route and each command declares its required permissions. Absence of a declaration denies access.
 - Staff roles are granted the minimum permissions needed for their function. Kitchen staff cannot read payment-like totals or manage staff. Waiters cannot change the menu.
 - AI components hold **no credentials and no direct database access**. They receive only the read-only context that the backend assembles for a specific request, and their proposals are executed under the requesting user's permissions — never more.
@@ -178,13 +179,13 @@ Everything required (runtime, database, realtime, AI mock logic, testing) must r
 
 ### 4.4 Guest sessions and QR tokens
 
-- Each table has a QR link containing a signed, opaque table token. The token identifies a table and restaurant; it grants no staff capability.
-- Scanning starts or resumes a **table session**. The guest receives a short-lived session credential scoped to that table session only.
-- A guest session can read and modify only its own table session's orders and requests.
+- Each service unit has a QR link containing a signed, opaque service-unit token. In the restaurant MVP, the service unit is a `TABLE`; future supported kinds include `ROOM` and `LOUNGE`. The token resolves to one service unit inside one tenant and outlet; it grants no staff capability.
+- Scanning starts or resumes a **service-unit session**. The guest receives a short-lived session credential scoped to that session, service unit, tenant and outlet only.
+- A guest session can read and modify only its own service-unit session's orders and requests.
 - **Token guessing.** Tokens are random values with a minimum entropy and a verifiable signature, checked before any lookup. Resolution attempts are rate-limited per client and per token. Unknown, malformed, invalid and rotated tokens all return the same generic error. Logs record counts, never token values. The minimum entropy and rate-limit thresholds are **[Open] O-27**.
-- **Leaked or rotated tokens.** A manager can rotate a table's token and can end any table session immediately. Rotation stops new sessions from using the old token. Ending a session revokes its guest credential at once. Its orders remain in the restaurant's records, but the guest can no longer modify or request anything through it. Whether existing sessions also end automatically on rotation is part of **O-10**.
-- **Unauthorized table access.** A guest credential is bound to exactly one table session and one tenant. It is a distinct credential type from staff credentials, and neither can be presented as the other. The public menu contains no order, request or guest data.
-- **Session isolation.** Every guest read or write of orders, requests or game data is filtered by the table session in the credential. A resource identifier that belongs to another session returns "not found", the same answer as for a nonexistent resource.
+- **Leaked or rotated tokens.** A manager can rotate a service unit's token and can end any service-unit session immediately. Rotation stops new sessions from using the old token. Ending a session revokes its guest credential at once. Its orders remain in the outlet's records, but the guest can no longer modify or request anything through it. Whether existing sessions also end automatically on rotation is part of **O-10**.
+- **Unauthorized service-unit access.** A guest credential is bound to exactly one service-unit session, service unit, tenant and outlet. It is a distinct credential type from staff credentials, and neither can be presented as the other. The public menu contains no order, request or guest data.
+- **Session isolation.** Every guest read or write of orders, requests or game data is filtered by the service-unit session and its tenant/outlet scope in the credential. A resource identifier that belongs to another session returns "not found", the same answer as for a nonexistent resource.
 - **Repeated assistance requests.** A new request of a type that is already open for the same table session is collapsed into the existing request and creates no new task. Numeric limits and the duplicate window are **[Open] O-28** (see `MODULES.md` §8).
 - Token lifetimes, guest credential lifetimes, signing-key management and the rotation procedure: **[Open] O-10**.
 
@@ -243,7 +244,7 @@ These are extension points, not commitments:
 - **AI adapters:** each agent is accessed through an interface. Mock or rule-based implementations are replaced by model-backed ones without changing callers.
 - **Realtime transport:** isolated behind an interface so SSE, WebSocket or polling can be swapped (O-5).
 - **Payments:** the order and total model is designed so a payment module can attach later, but no payment entity exists in the MVP.
-- **Branches and multi-location reporting:** the tenant model reserves a branch level (O-8).
+- **Multi-outlet and hospitality expansion:** the tenant/outlet hierarchy is part of the foundation. From Phase 2, restaurant tables are represented through the shared `ServiceUnit` model; the initial kind is `TABLE`, with `ROOM` and `LOUNGE` reserved for later hospitality workflows.
 - **Deployment units:** module boundaries are kept so a module can be extracted into its own deployable if required.
 - **Localization:** user-facing text is kept out of logic, but no localization framework is chosen (O-15).
 
@@ -260,7 +261,7 @@ These are extension points, not commitments:
 | O-5 | Realtime transport for live status and waiter tasks. | SSE for server-to-client updates. | Live status batch. |
 | O-6 | Monorepo tooling and test framework. | Workspace-based package manager; test runner TBD. | Any package.json. |
 | O-7 | Is per-tenant deployment ever required? | Not in the MVP. | Deployment model. |
-| O-8 | Are branches (multiple locations per tenant) in the MVP? | Reserve the level in the data model; no branch UI in the MVP. | Schema. |
+| O-8 | How much multi-outlet management is included in the MVP? | Model tenant and outlet scope from the beginning; defer multi-outlet administration UI and cross-outlet reporting until a later phase. | Schema and management UI. |
 | O-9 | Adopt PostgreSQL row-level security as a second layer? | Yes, with negative tests. | Persistence setup. |
 | O-10 | Table token and guest session lifetimes; signing-key rotation. | Decide during guest-session batch. | QR flow. |
 | O-11 | Staff session mechanism (server-side session vs signed token). | Server-side revocable sessions. | Auth module. |

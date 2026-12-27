@@ -11,7 +11,7 @@ test('PostgresTenancyRepository live PostgreSQL integration', {
     ? 'Set TEST_DATABASE_URL to an explicitly designated disposable test database.'
     : false,
 }, async (t) => {
-  const databaseName = new URL(connectionString!).pathname.replace(/^\\/+/, '');
+  const databaseName = new URL(connectionString!).pathname.replace(/^\/+/, '');
   if (!/(^|[_-])test($|[_-])/i.test(databaseName)) {
     throw new Error('Refusing to run destructive integration cleanup against a database not explicitly named as a test database.');
   }

@@ -27,7 +27,7 @@ test('rejects copied contexts and contexts paired with another request scope', a
   const resolver = setup();
   const first = resolver.beginRequestScope();
   const second = resolver.beginRequestScope();
-  const context = await resolver.resolve(input, first);
+  const context = await resolver.resolve({ ...input, outletSelector: 'o1' }, first);
   assert.equal(resolver.isTrusted({ ...context }, first), false);
   assert.equal(resolver.isTrusted(context, second), false);
 });
@@ -52,7 +52,7 @@ test('does not trust contexts from another resolver instance', async () => {
   const firstResolver = setup();
   const secondResolver = setup();
   const scope = firstResolver.beginRequestScope();
-  const context = await firstResolver.resolve(input, scope);
+  const context = await firstResolver.resolve({ ...input, outletSelector: 'o1' }, scope);
   assert.equal(secondResolver.isTrusted(context, scope), false);
 });
 

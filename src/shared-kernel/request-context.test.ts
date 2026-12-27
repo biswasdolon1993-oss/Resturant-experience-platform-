@@ -3,6 +3,7 @@ import test from 'node:test';
 import type {
   GuestContext,
   PlatformOperatorContext,
+  PolicyVerificationStatus,
   RequestContext,
   ServiceUnitType,
   StaffContext,
@@ -18,6 +19,10 @@ const staffContext = {
   role: 'manager',
   permissions: ['dashboard:read', 'menu:write'],
   sessionId: 'staff-session-1',
+  shiftId: 'shift-1',
+  verifiedAt: 1_798_000_000_000,
+  deviceVerification: 'VERIFIED',
+  networkVerification: 'NOT_REQUIRED',
   contextVersion: 1,
 } satisfies StaffContext;
 
@@ -62,6 +67,11 @@ const SERVICE_UNIT_TYPES: readonly ServiceUnitType[] = [
   'LOUNGE',
 ];
 
+const POLICY_VERIFICATION_STATUSES: readonly PolicyVerificationStatus[] = [
+  'VERIFIED',
+  'NOT_REQUIRED',
+];
+
 test('request context supports the four non-AI actor categories', () => {
   assert.deepEqual(
     contexts.map((context) => context.actorType),
@@ -74,6 +84,14 @@ test('staff and guest contexts require tenant and outlet scope', () => {
   assert.equal(staffContext.outletId, 'outlet-1');
   assert.equal(guestContext.tenantId, 'tenant-1');
   assert.equal(guestContext.outletId, 'outlet-1');
+});
+
+test('staff context carries current shift and resolver verification evidence', () => {
+  assert.equal(staffContext.shiftId, 'shift-1');
+  assert.equal(staffContext.verifiedAt, 1_798_000_000_000);
+  assert.equal(staffContext.deviceVerification, 'VERIFIED');
+  assert.equal(staffContext.networkVerification, 'NOT_REQUIRED');
+  assert.deepEqual(POLICY_VERIFICATION_STATUSES, ['VERIFIED', 'NOT_REQUIRED']);
 });
 
 test('guest context is scoped to one service-unit session', () => {
@@ -105,6 +123,16 @@ const invalidPlatformStaffRole: StaffRole = 'platform_operator';
 const missingStaffTenant: StaffContext = { ...staffContext, tenantId: undefined };
 // @ts-expect-error outlet scope is mandatory for guest requests
 const missingGuestOutlet: GuestContext = { ...guestContext, outletId: undefined };
+// @ts-expect-error staff context must carry a shift binding
+const missingStaffShift: StaffContext = { ...staffContext, shiftId: undefined };
+// @ts-expect-error staff verification timestamps must be numeric
+const invalidVerifiedAt: StaffContext = { ...staffContext, verifiedAt: 'now' };
+// @ts-expect-error unknown verification states are rejected
+const invalidDeviceVerification: PolicyVerificationStatus = 'CLIENT_CLAIMED';
+// @ts-expect-error staff context must carry device-verification evidence
+const missingDeviceVerification: StaffContext = { ...staffContext, deviceVerification: undefined };
+// @ts-expect-error staff context must carry network-verification evidence
+const missingNetworkVerification: StaffContext = { ...staffContext, networkVerification: undefined };
 // @ts-expect-error system actors cannot be represented as AI agents
 const aiActor: RequestContext = { actorType: 'AI', tenantId: 't', outletId: 'o' };
 // @ts-expect-error unknown service-unit types are rejected
@@ -128,6 +156,11 @@ void invalidStaffRole;
 void invalidPlatformStaffRole;
 void missingStaffTenant;
 void missingGuestOutlet;
+void missingStaffShift;
+void invalidVerifiedAt;
+void invalidDeviceVerification;
+void missingDeviceVerification;
+void missingNetworkVerification;
 void aiActor;
 void invalidServiceUnit;
 void platformOperatorWithTenant;

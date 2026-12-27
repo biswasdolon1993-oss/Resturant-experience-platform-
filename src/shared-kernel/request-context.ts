@@ -7,11 +7,27 @@ export type ServiceUnitType = 'TABLE' | 'ROOM' | 'LOUNGE';
 export type StaffRole = Exclude<Role, 'guest' | 'platform_operator'>;
 
 /**
+ * Evidence status for a security policy that may be configured per tenant.
+ * NOT_REQUIRED is valid only when the applicable policy does not require the
+ * corresponding device or network verification for this request.
+ */
+export type PolicyVerificationStatus = 'VERIFIED' | 'NOT_REQUIRED';
+
+/**
  * Context for an authenticated staff request.
  *
- * `tenantId` and `outletId` are mandatory scope, not client-provided filters.
- * The identity resolver must derive them from the authenticated staff binding
- * for the current request. This type alone does not authenticate the context.
+ * Every field is server-derived. `tenantId` and `outletId` are mandatory scope,
+ * not client-provided filters. The resolver must re-read the current account,
+ * tenant membership, outlet binding, role and shift for every protected request.
+ *
+ * `shiftId`, `verifiedAt`, `deviceVerification` and `networkVerification` record
+ * the resolver's current-request verification result. NOT_REQUIRED is permitted
+ * only when the corresponding tenant policy does not require that check.
+ *
+ * `contextVersion` identifies the resolved authorization snapshot; it is not a
+ * credential and must not be accepted from a client. This data type alone does
+ * not authenticate a context or prevent callers from constructing plain objects.
+ * Runtime trust must be enforced by the identity/transport boundary.
  */
 export interface StaffContext {
   readonly actorType: 'STAFF';
@@ -21,6 +37,11 @@ export interface StaffContext {
   readonly role: StaffRole;
   readonly permissions: readonly Permission[];
   readonly sessionId: string;
+  readonly shiftId: string;
+  /** Unix timestamp in milliseconds when this context was resolved. */
+  readonly verifiedAt: number;
+  readonly deviceVerification: PolicyVerificationStatus;
+  readonly networkVerification: PolicyVerificationStatus;
   readonly contextVersion: number;
 }
 

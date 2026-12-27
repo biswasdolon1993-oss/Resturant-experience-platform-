@@ -161,7 +161,7 @@ test('updateOutlet with no fields returns the locked current record without UPDA
   const current = await makeRepository(db).updateOutlet('tenant-1', 'outlet-1', {});
   assert.equal(current?.outletId, 'outlet-1');
   assert.equal(db.transactionCalls.length, 1);
-  assert.equal(db.transactionCalls.some((call) => /UPDATE/.test(call.sql)), false);
+  assert.equal(db.transactionCalls.some((call) => /^\s*UPDATE\b/i.test(call.sql)), false);
 });
 
 test('invalid database timestamps fail closed as an internal application error', async () => {

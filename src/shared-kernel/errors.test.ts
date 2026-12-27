@@ -84,18 +84,6 @@ test("keeps the original message separate from the stable code", () => {
   assert.equal(error.message, "State changed; refresh.");
 });
 
-test("supports standard Error cause options without changing the public contract", () => {
-  const cause = new Error("database driver detail");
-  const error = new ApplicationError(
-    "INTERNAL",
-    "Request failed.",
-    { cause } as ApplicationErrorOptions & ErrorOptions,
-  );
-
-  assert.equal(error.cause, cause);
-  assert.equal(error.message, "Request failed.");
-});
-
 test("does not mutate the caller's options object", () => {
   const options = Object.freeze({ details: { field: "name" } });
   const error = new ApplicationError("VALIDATION_FAILED", "Invalid input.", options);

@@ -11,7 +11,7 @@ function setup(){let time=1_800_000_000_000;const rows=new Map<string,NewStaffSe
   async revokeAllByAccount(i){let n=0;for(const [k,x] of rows)if(x.accountId===i.accountId&&x.revokedAt===null){rows.set(k,{...x,revokedAt:i.at});n++;}return n;},
   async rotate(i){const x=rows.get(i.oldTokenHash);if(!x||x.sessionId!==i.oldSessionId||x.revokedAt!==null)return false;rows.set(i.oldTokenHash,{...x,revokedAt:i.at});rows.set(i.replacement.tokenHash,i.replacement);return true;}
  };
- return {rows,service:createStaffSessionService({repository:repo,policy,now:()=>time}),setTime(n:number){time=n;}};
+ return {rows,accountVersions,service:createStaffSessionService({repository:repo,policy,now:()=>time}),setTime(n:number){time=n;}};
 }
 test('creates 256-bit opaque token and persists only SHA-256 hash',async()=>{const s=setup(),v=await s.service.create('staff-1',3),x=[...s.rows.values()][0];assert.match(v.token,/^[A-Za-z0-9_-]{43}$/);assert.match(x.tokenHash,/^[a-f0-9]{64}$/);assert.notEqual(x.tokenHash,v.token);assert.equal(x.credentialVersion,3);});
 test('resolves session and slides idle expiry without extending absolute expiry',async()=>{const s=setup(),v=await s.service.create('staff-1',1);s.setTime(1_800_000_000_030);const x=await s.service.resolve(v.token);assert.equal(x?.accountId,'staff-1');assert.equal(x?.idleExpiresAt,1_800_000_060_030);assert.equal(x?.absoluteExpiresAt,v.absoluteExpiresAt);});

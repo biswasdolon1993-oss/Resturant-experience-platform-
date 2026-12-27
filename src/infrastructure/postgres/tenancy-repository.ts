@@ -78,7 +78,11 @@ function requireRow<T>(rows: readonly T[]): T | null {
  * Tenant IDs are always explicit SQL parameters; callers must pass verified context scope.
  */
 export class PostgresTenancyRepository implements TenancyRepository {
-  constructor(private readonly database: Database) {}
+  private readonly database: Database;
+
+  constructor(database: Database) {
+    this.database = database;
+  }
 
   async createTenant(input: { readonly displayName: string }): Promise<Tenant> {
     const result = await this.database.query<TenantRow>(

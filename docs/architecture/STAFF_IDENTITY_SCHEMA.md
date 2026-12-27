@@ -116,7 +116,7 @@ Proposed constraints and indexes:
 - Index for account-wide revocation: `(tenant_id, account_id)` with a partial predicate for unrevoked sessions.
 - Indexes must support lookup by token hash and expiry cleanup without exposing raw tokens.
 
-Every session resolution must join the current account row and require: account status `ACTIVE`; session not revoked; session credential version equals the current account credential version; current time before both expiry timestamps. Idle renewal must be one atomic conditional database operation that repeats these predicates and caps idle expiry at absolute expiry.
+Every session resolution must join the current account and tenant rows and require: account status `ACTIVE`; tenant status `ACTIVE`; session not revoked; session credential version equals the current account credential version; current time before both expiry timestamps. Session creation must derive `tenant_id` from the authoritative account row and reject an inactive account or tenant. Idle renewal (`touch`) and rotation must re-check the current account and tenant statuses inside their atomic database operation/transaction, in addition to the session predicates, so tenant suspension takes effect on the next protected request. No tenant identifier is accepted from the browser or caller as authority. Outlet status is checked separately when resolving the selected active outlet membership; a suspended or closed outlet cannot produce a new outlet-scoped context.
 
 Rotation must be one database transaction: lock and revalidate the old session and current account; require the expected old expiry values and a still-valid session; revoke the old token and insert the replacement; roll back both changes if either step fails. Concurrent rotations must not produce two valid replacements.
 
@@ -167,7 +167,8 @@ A staff member can have different roles at different outlets. A role change incr
 Proposed constraints and indexes:
 
 - Primary key: `(tenant_id, outlet_id, shift_id)`.
-- Composite foreign key to the staff outlet membership.
+- Composite foreign key `(tenant_id, outlet_id, account_id)` to `staff_outlet_memberships(tenant_id, outlet_id, account_id)`; this exact key must be backed by the membership primary key.
+- Composite foreign key `(tenant_id, outlet_id, started_by_account_id)` to the same membership key, and a corresponding nullable composite foreign key for `(tenant_id, outlet_id, ended_by_account_id)`. This requires shift actors to be members of that outlet; command authorization must additionally verify that the actor is permitted to start/end the shift.
 - Check that `ended_at` is null exactly while status is `ACTIVE`, and non-null when `ENDED`.
 - Check that `ended_at >= started_at` when ended.
 - Partial unique index allowing at most one active shift for an account at an outlet.
@@ -195,6 +196,8 @@ Example event categories include login success/failure, logout, session revocati
 
 Security-event rules:
 
+- This tenant-owned table records only events for which the tenant is authoritatively known. `tenant_id` is mandatory; a non-null `outlet_id` must reference an outlet in that same tenant, and any non-null account/session references must resolve within that tenant.
+- Failed login attempts for unknown identifiers cannot be assigned to a tenant safely. They must not be inserted into this table with a guessed tenant. Route them to a separately designed platform-scoped security-event stream, with no raw login identifier or other unnecessary personal data. That platform stream is outside this schema proposal and must be designed before production abuse monitoring.
 - Never record passwords, raw session tokens, cookie values, password hashes, verification secrets, full authentication request bodies, or unrestricted guest/staff text.
 - Do not treat client-supplied timestamps, actor IDs, IP claims, or device claims as authoritative.
 - Apply strict size and key allowlists to `details`; prefer stable fields over free-form payloads.
@@ -216,6 +219,9 @@ Security-event rules:
 6. Role or membership changes increment `authorization_version`; the resolver re-reads the current binding for every protected request.
 7. Membership removal or suspension must prevent new contexts for that outlet. It must not silently remove another outlet's independent membership.
 8. Shift start/end and the corresponding security/audit event must be committed consistently. E2 must define an outbox or same-transaction write strategy where cross-module audit delivery is involved.
+9. The exact composite relationships are: sessions `(tenant_id, account_id)` → staff accounts; memberships `(tenant_id, outlet_id)` → outlets and `(tenant_id, account_id)` → staff accounts; shifts `(tenant_id, outlet_id, account_id)` → memberships, with shift actor references constrained to the same outlet membership. The referenced columns must be backed by matching primary/unique constraints.
+10. Session tenant scope is derived by joining the account; it is not an outlet binding. Membership resolution must require an explicit outlet selector when an account has more than one active outlet and must never choose a default implicitly.
+11. Tenant status is authoritative for session creation, resolution, renewal and rotation. Outlet status is authoritative for outlet selection and each new outlet-scoped context.
 9. All SQL must be parameterized. Every tenant/outlet-scoped query must include verified scope in the same query, with composite foreign keys where they can enforce tenant/outlet consistency.
 10. The application database role must not own the tables or have schema-alteration privileges. Migrations run under a separate deployment/migration role.
 

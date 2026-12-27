@@ -43,7 +43,9 @@ Access boundary:
 
 - Tenant creation/provisioning is a platform-operator workflow with the narrowly scoped `tenant:provision` permission.
 - Staff authentication may resolve a tenant only through the authenticated staff account's authoritative tenant relationship. A client-supplied tenant identifier is never accepted as proof of tenant membership.
-- Tenant status must be checked before issuing a staff session and again during protected-request/session validation, so suspension or disablement takes effect without waiting for a cached status to expire.
+- Tenant status must be checked before issuing a staff session and again during every protected-request/session validation, including atomic idle renewal and rotation, so suspension or disablement takes effect without waiting for a cached status to expire.
+- The account-wide staff session is created before outlet selection and is scoped to the tenant derived from the matched staff account. The session repository must join the authoritative account and tenant rows; it must not accept a tenant ID from the browser.
+- Outlet status is checked when the account discovers/selects an outlet and whenever a new outlet-scoped request context is resolved. A suspended or closed outlet cannot be selected for new operational work.
 - Tenant-wide settings and business data are not made globally readable merely because the registry row is global.
 
 ### 2.2 `outlets` — tenant-owned outlet registry
@@ -97,8 +99,8 @@ These are proposed safeguards; exact manager-facing workflows remain to be desig
 2. An outlet is created under one existing tenant. The server derives and persists its `tenant_id`; the client cannot move it to another tenant.
 3. Staff accounts are tenant-owned. The MVP allows one account to belong to one tenant only, while permitting memberships at multiple outlets within that tenant.
 4. Outlet membership creation requires the outlet to be active and to belong to the staff account's tenant.
-5. A suspended/disabled tenant blocks new staff login and protected business operations for that tenant.
-6. A suspended/closed outlet cannot be newly selected for operational work. Historical records remain available only through separately authorized historical/reporting operations.
+5. A suspended/disabled tenant blocks new staff login, account-wide session creation, session resolution, idle renewal, rotation, and protected business operations for that tenant. These checks use current authoritative database state, not a stale cache.
+6. A suspended/closed outlet cannot be newly selected for operational work or used to create a new outlet-scoped request context. Historical records remain available only through separately authorized historical/reporting operations.
 7. A status change must be re-read from authoritative storage for protected requests. Do not rely on a long-lived cache to preserve access after suspension.
 8. Registry changes that affect access must produce appropriate identity-security and audit events. Event transaction/outbox behavior is defined in the identity/audit implementation design, not by this registry proposal.
 
@@ -108,8 +110,9 @@ These are proposed safeguards; exact manager-facing workflows remain to be desig
 - Every ordinary tenant-business repository operation receives verified `tenantId` and `outletId`.
 - Outlet-scoped SQL constrains both `tenant_id` and `outlet_id` in the same query.
 - Tenant-wide operations are explicit identity/tenant-level operations that still receive verified tenant context and verify any required outlet relationship. They are not implemented by omitting tenant filters from general-purpose repositories.
-- The outlet-selection value supplied by a browser is only a selector. The server verifies it against the authenticated account's active membership within the session tenant and derives the authoritative context.
-- An absent, unknown, suspended, or cross-tenant outlet selection is denied. The server must not guess a default outlet.
+- The outlet-selection value supplied by a browser is only a selector. The server verifies it against the authenticated account's active membership within the session tenant and derives the authoritative `tenantId`, `outletId`, role, authorization version, and permissions from those rows.
+- The pre-outlet identity-bootstrap path is limited to exact canonical staff-identifier lookup, credential verification, account-wide session creation/verification, and discovery of that account's own active outlet memberships. It must return no menu, order, guest, staff-roster, analytics, or other outlet business data. The global unique identifier index is not a general unscoped staff repository.
+- An absent, unknown, suspended, or cross-tenant outlet selection is denied. The server must not guess a default outlet. No outlet-scoped `StaffContext` may be created until an explicit selector has been verified.
 - All SQL is parameterized. Database constraints are a second integrity boundary, not a substitute for service authorization.
 - RLS remains proposed in `FOUNDATION.md`; this design does not claim RLS is configured or effective.
 
@@ -135,6 +138,7 @@ The following must not be silently guessed during implementation:
 8. Database roles, ownership, grants, and migration-only privileges.
 9. Whether the current staff schema's global `account_id` unique constraint and tenant-scoped composite key are retained exactly as proposed.
 10. The final FK definitions after inspecting all dependent module schemas.
+11. The dedicated identity-bootstrap database queries and the separate platform-scoped event path for unknown-identifier login failures.
 
 ## 8. Implementation gate
 

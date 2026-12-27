@@ -1,5 +1,5 @@
 import { ApplicationError } from './errors.ts';
-import type { StaffAuthenticationDependencies } from './staff-authentication.ts';
+import type { StaffLoginResult } from './staff-authentication.ts';
 
 export interface StaffBrowserRequest {
   readonly method: string;
@@ -12,8 +12,14 @@ export interface StaffBrowserCsrfGuard {
   validate(request: StaffBrowserRequest): Promise<boolean>;
 }
 
+export interface StaffBrowserAuthentication {
+  login(input: { readonly identifier: string; readonly password: string }): Promise<StaffLoginResult | null>;
+  verify(token: string): Promise<{ readonly accountId: string; readonly sessionId: string } | null>;
+  logout(token: unknown): Promise<boolean>;
+}
+
 export interface StaffBrowserTransportDependencies {
-  readonly authentication: Pick<ReturnType<typeof createAuthenticationFacade>, 'login' | 'verify' | 'logout'>;
+  readonly authentication: StaffBrowserAuthentication;
   readonly csrf: StaffBrowserCsrfGuard;
   readonly now?: () => number;
 }
@@ -77,12 +83,6 @@ function clearCookie(): string {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function createAuthenticationFacade(dependencies: StaffAuthenticationDependencies) {
-  // This local type-only facade keeps the HTTP layer coupled to the service contract,
-  // not to a concrete framework or a particular server implementation.
-  return dependencies as never;
 }
 
 /**

@@ -54,7 +54,7 @@ export function createDatabaseWithPool(pool: PostgresPool): Database {
         await client.query('BEGIN');
         began = true;
         const result = await work({
-          query<R extends QueryResultRow = QueryResultRow>(
+          async query<R extends QueryResultRow = QueryResultRow>(
             text: string,
             values: readonly unknown[] = [],
           ): Promise<QueryResult<R>> {

@@ -81,8 +81,29 @@ export function normalizeStaffPhone(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const input = value.trim();
   if (!input.startsWith('+')) return null;
-  if (!/^\+[0-9 ().-]+$/.test(input)) return null;
-  const normalized = `+${input.slice(1).replace(/[ ().-]/g, '')}`;
+
+  const body = input.slice(1);
+  if (!/^[0-9 ().-]+$/.test(body)) return null;
+
+  // Parentheses are optional formatting, but if present they must be one
+  // balanced, non-empty pair containing digits only.
+  const openCount = (body.match(/\(/g) ?? []).length;
+  const closeCount = (body.match(/\)/g) ?? []).length;
+  if (openCount !== closeCount || openCount > 1) return null;
+  if (openCount === 1) {
+    const open = body.indexOf('(');
+    const close = body.indexOf(')');
+    if (open < 0 || close <= open + 1) return null;
+    const group = body.slice(open + 1, close);
+    if (!/^[0-9]+$/.test(group)) return null;
+  }
+
+  const withoutParentheses = body.replace(/[()]/g, '');
+  // Reject leading, trailing, or repeated separators instead of silently
+  // repairing malformed input into a different phone number.
+  if (!/^[0-9]+(?:[ .-][0-9]+)*$/.test(withoutParentheses)) return null;
+
+  const normalized = `+${withoutParentheses.replace(/[ .-]/g, '')}`;
   if (!/^\+[1-9][0-9]{7,14}$/.test(normalized)) return null;
   return normalized;
 }

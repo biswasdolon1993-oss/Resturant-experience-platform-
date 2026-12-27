@@ -26,6 +26,11 @@ const staffContext = {
   contextVersion: 1,
 } satisfies StaffContext;
 
+const staffContextWithoutShift = {
+  ...staffContext,
+  shiftId: null,
+} satisfies StaffContext;
+
 const guestContext = {
   actorType: 'GUEST',
   tenantId: 'tenant-1',
@@ -56,6 +61,7 @@ const platformOperatorContext = {
 
 const contexts: readonly RequestContext[] = [
   staffContext,
+  staffContextWithoutShift,
   guestContext,
   systemContext,
   platformOperatorContext,
@@ -75,7 +81,7 @@ const POLICY_VERIFICATION_STATUSES: readonly PolicyVerificationStatus[] = [
 test('request context supports the four non-AI actor categories', () => {
   assert.deepEqual(
     contexts.map((context) => context.actorType),
-    ['STAFF', 'GUEST', 'SYSTEM', 'PLATFORM_OPERATOR'],
+    ['STAFF', 'STAFF', 'GUEST', 'SYSTEM', 'PLATFORM_OPERATOR'],
   );
 });
 
@@ -86,8 +92,10 @@ test('staff and guest contexts require tenant and outlet scope', () => {
   assert.equal(guestContext.outletId, 'outlet-1');
 });
 
-test('staff context carries current shift and resolver verification evidence', () => {
+test('staff context records an optional active shift and resolver verification evidence', () => {
   assert.equal(staffContext.shiftId, 'shift-1');
+  assert.equal(staffContextWithoutShift.shiftId, null);
+  assert.equal(staffContextWithoutShift.actorType, 'STAFF');
   assert.equal(staffContext.verifiedAt, 1_798_000_000_000);
   assert.equal(staffContext.deviceVerification, 'VERIFIED');
   assert.equal(staffContext.networkVerification, 'NOT_REQUIRED');
@@ -123,7 +131,7 @@ const invalidPlatformStaffRole: StaffRole = 'platform_operator';
 const missingStaffTenant: StaffContext = { ...staffContext, tenantId: undefined };
 // @ts-expect-error outlet scope is mandatory for guest requests
 const missingGuestOutlet: GuestContext = { ...guestContext, outletId: undefined };
-// @ts-expect-error staff context must carry a shift binding
+// @ts-expect-error shiftId must be explicitly present even when no shift is active
 const missingStaffShift: StaffContext = { ...staffContext, shiftId: undefined };
 // @ts-expect-error staff verification timestamps must be numeric
 const invalidVerifiedAt: StaffContext = { ...staffContext, verifiedAt: 'now' };

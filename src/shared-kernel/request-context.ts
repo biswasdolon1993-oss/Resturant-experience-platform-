@@ -16,15 +16,21 @@ export type PolicyVerificationStatus = 'VERIFIED' | 'NOT_REQUIRED';
 /**
  * Context for an authenticated staff request.
  *
- * Every field is server-derived. `tenantId` and `outletId` are mandatory scope,
+ * Every field is server-derived. tenantId and outletId are mandatory scope,
  * not client-provided filters. The resolver must re-read the current account,
- * tenant membership, outlet binding, role and shift for every protected request.
+ * tenant membership, outlet binding and role for every protected request.
  *
- * `shiftId`, `verifiedAt`, `deviceVerification` and `networkVerification` record
- * the resolver's current-request verification result. NOT_REQUIRED is permitted
- * only when the corresponding tenant policy does not require that check.
+ * shiftId is the active shift observed during context resolution, or null
+ * when the staff member has no active shift. Authentication/context creation
+ * does not itself require an active shift. The authorization layer must apply
+ * the server-defined shift policy for the specific operation and deny
+ * shift-restricted operations when shiftId is null.
  *
- * `contextVersion` identifies the resolved authorization snapshot; it is not a
+ * verifiedAt, deviceVerification and networkVerification record the current
+ * request's verification result. NOT_REQUIRED is permitted only when the
+ * corresponding tenant policy does not require that check.
+ *
+ * contextVersion identifies the resolved authorization snapshot; it is not a
  * credential and must not be accepted from a client. This data type alone does
  * not authenticate a context or prevent callers from constructing plain objects.
  * Runtime trust must be enforced by the identity/transport boundary.
@@ -37,7 +43,8 @@ export interface StaffContext {
   readonly role: StaffRole;
   readonly permissions: readonly Permission[];
   readonly sessionId: string;
-  readonly shiftId: string;
+  /** Active shift observed at resolution time; null means no active shift. */
+  readonly shiftId: string | null;
   /** Unix timestamp in milliseconds when this context was resolved. */
   readonly verifiedAt: number;
   readonly deviceVerification: PolicyVerificationStatus;

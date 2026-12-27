@@ -90,10 +90,16 @@ function validPolicyStatus(value: unknown): value is PolicyVerificationStatus {
  * injected server-side adapters. Client tenant IDs, roles and permission arrays
  * are deliberately absent from the input contract.
  *
+ * An absent active shift is represented by shiftId: null; it does not prevent
+ * authentication or context creation. The later authorization boundary must
+ * enforce active-shift requirements for operations whose server-side policy
+ * requires one. A malformed shift-adapter result is an infrastructure failure,
+ * not equivalent to an absent shift.
+ *
  * The adapters are security-critical: credential verification must check expiry,
  * audience and revocation; binding lookup must enforce active account/membership
- * and outlet ownership; shift lookup must verify the current active shift; policy
- * evaluators may return NOT_REQUIRED only when tenant policy explicitly permits it.
+ * and outlet ownership; shift lookup must return the current active shift or null;
+ * policy evaluators may return NOT_REQUIRED only when tenant policy explicitly permits it.
  */
 export function createStaffContextResolver(dependencies: StaffContextResolverDependencies) {
   const now = dependencies.now ?? Date.now;
@@ -141,7 +147,12 @@ export function createStaffContextResolver(dependencies: StaffContextResolverDep
           outletId: binding.outletId,
           at: verifiedAt,
         });
-        if (!shift || !requireIdentifier(shift.shiftId)) deny();
+        if (
+          shift !== null &&
+          (typeof shift !== 'object' || !requireIdentifier(shift.shiftId))
+        ) {
+          throw new ApplicationError('INTERNAL', INTERNAL);
+        }
 
         const [deviceVerification, networkVerification] = await Promise.all([
           dependencies.policies.verifyDevice({
@@ -167,7 +178,7 @@ export function createStaffContextResolver(dependencies: StaffContextResolverDep
           role,
           permissions: permissionsFor(role) as readonly Permission[],
           sessionId: principal.sessionId,
-          shiftId: shift.shiftId,
+          shiftId: shift?.shiftId ?? null,
           verifiedAt,
           deviceVerification,
           networkVerification,

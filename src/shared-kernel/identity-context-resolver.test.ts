@@ -57,6 +57,23 @@ test('resolves a frozen staff context from authoritative adapters and canonical 
   assert.equal(resolver.isTrusted(context), true);
 });
 
+test('resolves staff context when no shift is active; shift policy is enforced per operation later', async () => {
+  const { deps } = dependencies({ shifts: { findActiveShift: async () => null } });
+  const resolver = createStaffContextResolver(deps);
+  const context = await resolver.resolve(validInput);
+  assert.equal(context.actorType, 'STAFF');
+  assert.equal(context.shiftId, null);
+  assert.equal(resolver.isTrusted(context), true);
+});
+
+test('rejects malformed active-shift adapter data instead of treating it as no shift', async () => {
+  const { deps } = dependencies({ shifts: { findActiveShift: async () => ({ shiftId: ' ' }) } });
+  await assert.rejects(
+    () => createStaffContextResolver(deps).resolve(validInput),
+    (e: unknown) => e instanceof ApplicationError && e.code === 'INTERNAL',
+  );
+});
+
 test('rejects invalid input before invoking security adapters', async () => {
   const { deps, calls } = dependencies();
   const resolver = createStaffContextResolver(deps);
@@ -81,11 +98,6 @@ test('rejects guest and platform operator roles on staff resolver', async () => 
     const { deps } = dependencies({ bindings: { findActiveBinding: async () => ({ tenantId: 't', outletId: 'o', role, authorizationVersion: 1 }) } });
     await assert.rejects(() => createStaffContextResolver(deps).resolve(validInput), (e: unknown) => e instanceof ApplicationError && e.code === 'FORBIDDEN');
   }
-});
-
-test('rejects when there is no active shift', async () => {
-  const { deps } = dependencies({ shifts: { findActiveShift: async () => null } });
-  await assert.rejects(() => createStaffContextResolver(deps).resolve(validInput), (e: unknown) => e instanceof ApplicationError && e.code === 'FORBIDDEN');
 });
 
 test('rejects failed or malformed device and network policy results', async () => {

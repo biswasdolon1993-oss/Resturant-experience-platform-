@@ -118,7 +118,7 @@ Proposed constraints and indexes:
 
 Every session resolution must join the current account and tenant rows and require: account status `ACTIVE`; tenant status `ACTIVE`; session not revoked; session credential version equals the current account credential version; current time before both expiry timestamps. Session creation must derive `tenant_id` from the authoritative account row and reject an inactive account or tenant. Idle renewal (`touch`) and rotation must re-check the current account and tenant statuses inside their atomic database operation/transaction, in addition to the session predicates, so tenant suspension takes effect on the next protected request. No tenant identifier is accepted from the browser or caller as authority. Outlet status is checked separately when resolving the selected active outlet membership; a suspended or closed outlet cannot produce a new outlet-scoped context.
 
-Rotation must be one database transaction: lock and revalidate the old session and current account; require the expected old expiry values and a still-valid session; revoke the old token and insert the replacement; roll back both changes if either step fails. Concurrent rotations must not produce two valid replacements.
+Rotation must be one database transaction: lock and revalidate the old session, current account, and current tenant; require the account and tenant to remain active, the expected old expiry values to remain unchanged, and the session to remain valid; revoke the old token and insert the replacement; roll back both changes if either step fails. Concurrent rotations must not produce two valid replacements.
 
 **Approved:** sessions are account-wide within the account's single tenant and are not bound to a selected outlet. This matches the current service contract, which creates a session from `accountId` and `credentialVersion` only. The session's tenant is derived from the authoritative account row during creation and resolution. The client cannot select or change the session tenant. Outlet membership and role are selected and revalidated separately for each outlet-scoped request.
 
@@ -222,8 +222,8 @@ Security-event rules:
 9. The exact composite relationships are: sessions `(tenant_id, account_id)` → staff accounts; memberships `(tenant_id, outlet_id)` → outlets and `(tenant_id, account_id)` → staff accounts; shifts `(tenant_id, outlet_id, account_id)` → memberships, with shift actor references constrained to the same outlet membership. The referenced columns must be backed by matching primary/unique constraints.
 10. Session tenant scope is derived by joining the account; it is not an outlet binding. Membership resolution must require an explicit outlet selector when an account has more than one active outlet and must never choose a default implicitly.
 11. Tenant status is authoritative for session creation, resolution, renewal and rotation. Outlet status is authoritative for outlet selection and each new outlet-scoped context.
-9. All SQL must be parameterized. Every tenant/outlet-scoped query must include verified scope in the same query, with composite foreign keys where they can enforce tenant/outlet consistency.
-10. The application database role must not own the tables or have schema-alteration privileges. Migrations run under a separate deployment/migration role.
+12. All SQL must be parameterized. Every tenant/outlet-scoped query must include verified scope in the same query, with composite foreign keys where they can enforce tenant/outlet consistency.
+13. The application database role must not own the tables or have schema-alteration privileges. Migrations run under a separate deployment/migration role.
 
 ---
 

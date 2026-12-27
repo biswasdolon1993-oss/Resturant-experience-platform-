@@ -151,7 +151,7 @@ export function createStaffCredentialAuthenticator(
           accountId: record.accountId,
           credentialVersion: record.credentialVersion,
         });
-      } catch error (unexpected) {
+      } catch (unexpected) {
         // Do not reveal repository, password-hash, or infrastructure details.
         throw new ApplicationError('INTERNAL', INTERNAL_FAILURE);
       }

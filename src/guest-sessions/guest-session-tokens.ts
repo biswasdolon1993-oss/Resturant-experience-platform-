@@ -122,6 +122,9 @@ export function createGuestSessionToken(
   if (!Number.isSafeInteger(ttlMs) || ttlMs < 1 || ttlMs > MAX_TTL_MS) {
     throw new TypeError('Token lifetime must be between 1 millisecond and 15 minutes.');
   }
+  if (!Number.isSafeInteger(nowMs + ttlMs)) {
+    throw new TypeError('Token expiry time is invalid.');
+  }
 
   const claims: GuestSessionTokenClaims = Object.freeze({
     version: 1,

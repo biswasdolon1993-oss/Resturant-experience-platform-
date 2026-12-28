@@ -114,8 +114,10 @@ test('findOwn loads only the exact tenant, outlet, table and guest session order
   const found = await repository(db).findOwn({ ...scope, orderId: 'order-a' });
   assert.equal(found?.lines.length, 1);
   assert.equal(found?.subtotalMinorUnits, 38400);
-  assert.deepEqual(db.calls[0].values, ['tenant-a', 'outlet-a', 'table-a', 'session-a', 'order-a']);
-  assert.match(db.calls[0].sql, /tenant_id = \$1 AND outlet_id = \$2 AND service_unit_id = \$3/);
+  assert.match(db.transactionCalls[0].sql, /SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY/);
+  assert.deepEqual(db.transactionCalls[1].values, ['tenant-a', 'outlet-a', 'table-a', 'session-a', 'order-a']);
+  assert.match(db.transactionCalls[1].sql, /tenant_id = \\$1 AND outlet_id = \\$2 AND service_unit_id = \\$3/);
+  assert.match(db.transactionCalls[2].sql, /FROM order_lines/);
 });
 
 test('findOwn returns null for an order outside the supplied scope', async () => {

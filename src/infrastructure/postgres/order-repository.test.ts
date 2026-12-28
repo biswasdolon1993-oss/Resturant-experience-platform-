@@ -116,7 +116,7 @@ test('findOwn loads only the exact tenant, outlet, table and guest session order
   assert.equal(found?.subtotalMinorUnits, 38400);
   assert.match(db.transactionCalls[0].sql, /SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY/);
   assert.deepEqual(db.transactionCalls[1].values, ['tenant-a', 'outlet-a', 'table-a', 'session-a', 'order-a']);
-  assert.match(db.transactionCalls[1].sql, /tenant_id = \\$1 AND outlet_id = \\$2 AND service_unit_id = \\$3/);
+  assert.match(db.transactionCalls[1].sql, /tenant_id = \$1 AND outlet_id = \$2 AND service_unit_id = \$3/);
   assert.match(db.transactionCalls[2].sql, /FROM order_lines/);
 });
 

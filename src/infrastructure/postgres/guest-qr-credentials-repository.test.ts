@@ -126,6 +126,7 @@ test('rotates credentials atomically under a service-unit row lock', async () =>
   const { repository, calls } = harness((call) => {
     if (/SELECT service_unit_id FROM service_units/.test(call.sql)) return [{ service_unit_id: tableId }];
     if (/SELECT credential_id, created_at FROM service_unit_qr_credentials/.test(call.sql)) return [{ credential_id: credentialId, created_at: createdAt }];
+    if (/UPDATE service_unit_qr_credentials/.test(call.sql)) return [{ credential_id: credentialId }];
     if (/INSERT INTO service_unit_qr_credentials/.test(call.sql)) return [row({ credential_id: replacementId })];
     return [];
   });

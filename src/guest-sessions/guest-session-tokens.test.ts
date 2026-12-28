@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGuestSessionToken, verifyGuestSessionToken } from './guest-session-tokens.ts';
+import { createGuestSessionToken, verifyGuestSessionToken, type GuestSessionTokenInput } from './guest-session-tokens.ts';
+import * as cryptoModule from 'node:crypto';
 
 const secret = 'test-only-signing-secret-with-at-least-32-bytes';
 const now = Date.parse('2026-12-28T12:00:00.000Z');
@@ -11,7 +12,7 @@ const binding = Object.freeze({
   serviceUnitSessionId: 'guest-session-1',
 });
 
-function issue(overrides: Record<string, unknown> = {}, ttlMs?: number): string {
+function issue(overrides: Partial<GuestSessionTokenInput> = {}, ttlMs?: number): string {
   return createGuestSessionToken(
     { ...binding, ...overrides, ...(ttlMs === undefined ? {} : { ttlMs }) },
     secret,
@@ -20,7 +21,7 @@ function issue(overrides: Record<string, unknown> = {}, ttlMs?: number): string 
 }
 
 function resignPayload(token: string, payload: unknown): string {
-  const { createHmac } = requireCrypto();
+  const { createHmac } = cryptoModule;
   const [header] = token.split('.');
   const encodedPayload = Buffer.from(JSON.stringify(payload)).toString('base64url');
   const input = header + '.' + encodedPayload;
@@ -28,11 +29,6 @@ function resignPayload(token: string, payload: unknown): string {
   return input + '.' + sig;
 }
 
-function requireCrypto(): typeof import('node:crypto') {
-  // Static module import keeps tests compatible with Node's strip-types runner.
-  return cryptoModule;
-}
-import * as cryptoModule from 'node:crypto';
 
 test('issues and verifies a token bound to tenant, outlet, table and guest session', () => {
   const token = issue();

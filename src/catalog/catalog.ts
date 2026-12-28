@@ -85,6 +85,8 @@ export interface CatalogRepository {
     readonly customizationGroups: readonly CustomizationGroup[];
   }): Promise<MenuItem>;
   findItem(tenantId: string, outletId: string, itemId: string): Promise<MenuItem | null>;
+  /** Returns item, groups and options from one consistent catalog read snapshot. */
+  findItemSnapshot(tenantId: string, outletId: string, itemId: string): Promise<MenuItem | null>;
   listItems(tenantId: string, outletId: string): Promise<readonly MenuItem[]>;
   setItemAvailability(
     tenantId: string,
@@ -203,6 +205,59 @@ function requireIdentifier(value: unknown, field: string): string {
   return cleanText(value, field, 200);
 }
 
+function priceMenuItem(item: MenuItem, selections: readonly SelectedCustomization[]): PricedMenuSelection {
+    const byGroup = new Map<string, readonly string[]>();
+    for (const selection of selections) {
+      if (!selection || typeof selection !== 'object' ||
+          typeof selection.groupId !== 'string' || !Array.isArray(selection.optionIds) ||
+          byGroup.has(selection.groupId)) {
+        throw new ApplicationError('VALIDATION_FAILED', 'Customization selections are invalid.');
+      }
+      byGroup.set(selection.groupId, selection.optionIds);
+    }
+
+    let adjustment = 0;
+    const normalizedSelections: SelectedCustomization[] = [];
+    for (const group of item.customizationGroups) {
+      const chosen = byGroup.get(group.groupId) ?? [];
+      if (chosen.length < group.minSelections || chosen.length > group.maxSelections ||
+          (group.required && chosen.length === 0)) {
+        throw new ApplicationError('VALIDATION_FAILED', 'Customization selection count is invalid.');
+      }
+      if (new Set(chosen).size !== chosen.length) {
+        throw new ApplicationError('VALIDATION_FAILED', 'Duplicate customization options are not allowed.');
+      }
+      const chosenOptions = chosen.map((optionId) => {
+        const option = group.options.find((candidate) => candidate.optionId === optionId && candidate.active);
+        if (!option) throw new ApplicationError('VALIDATION_FAILED', 'A selected customization is unavailable.');
+        return option;
+      });
+      for (const option of chosenOptions) {
+        adjustment += option.priceDeltaMinorUnits;
+        if (!Number.isSafeInteger(adjustment)) {
+          throw new ApplicationError('VALIDATION_FAILED', 'Customization price is outside the supported range.');
+        }
+      }
+      if (chosen.length > 0) {
+        normalizedSelections.push(Object.freeze({ groupId: group.groupId, optionIds: Object.freeze([...chosen]) }));
+      }
+    }
+    if ([...byGroup.keys()].some((groupId) => !item.customizationGroups.some((group) => group.groupId === groupId))) {
+      throw new ApplicationError('VALIDATION_FAILED', 'Unknown customization group.');
+    }
+    const unitPrice = item.basePriceMinorUnits + adjustment;
+    if (!Number.isSafeInteger(unitPrice) || unitPrice < 0) {
+      throw new ApplicationError('VALIDATION_FAILED', 'Calculated menu item price is invalid.');
+    }
+    return Object.freeze({
+      itemId: item.itemId,
+      basePriceMinorUnits: item.basePriceMinorUnits,
+      customizationPriceDeltaMinorUnits: adjustment,
+      unitPriceMinorUnits: unitPrice,
+      selectedCustomizations: Object.freeze(normalizedSelections),
+    });
+}
+
 /** Deterministic catalog application contract. Authentication trust is established by transport. */
 export class CatalogService {
   private readonly repository: CatalogRepository;
@@ -214,73 +269,23 @@ export class CatalogService {
   async createCategory(context: StaffContext, input: CreateCategoryInput): Promise<MenuCategory> {
     requireMenuWrite(context);
     const sortOrder = input.sortOrder === undefined ? 0 : validCount(input.sortOrder, 'Category sort order');
-    return this.repository.createCategory({
-      tenantId: context.tenantId,
-      outletId: context.outletId,
-      name: cleanText(input?.name, 'Category name', NAME_MAX),
-      sortOrder,
-    });
-  }
-
-  async listMenu(context: GuestContext): Promise<{
-    readonly categories: readonly MenuCategory[];
-    readonly items: readonly MenuItem[];
-  }> {
+    return this.repos  /** Prices and snapshots one item using a single repository-provided catalog snapshot. */
+  async getPricedItemSnapshot(
+    context: GuestContext,
+    itemId: string,
+    selections: readonly SelectedCustomization[],
+  ): Promise<{ readonly item: MenuItem; readonly pricing: PricedMenuSelection }> {
     if (context.actorType !== 'GUEST' || !context.permissions.includes('menu:read')) {
       throw new ApplicationError('FORBIDDEN', 'Guest menu access is required.');
     }
-    const [categories, items] = await Promise.all([
-      this.repository.listCategories(context.tenantId, context.outletId),
-      this.repository.listItems(context.tenantId, context.outletId),
-    ]);
-    const activeCategories = categories.filter((category) => category.active);
-    const activeCategoryIds = new Set(activeCategories.map((category) => category.categoryId));
-    return Object.freeze({
-      categories: Object.freeze(activeCategories),
-      items: Object.freeze(items.filter(
-        (item) => item.available && activeCategoryIds.has(item.categoryId),
-      )),
-    });
-  }
-
-  async createItem(context: StaffContext, input: CreateMenuItemInput): Promise<MenuItem> {
-    requireMenuWrite(context);
-    const categoryId = requireIdentifier(input?.categoryId, 'Category ID');
-    const category = await this.repository.findCategory(context.tenantId, context.outletId, categoryId);
-    if (!category || !category.active) {
-      throw new ApplicationError('NOT_FOUND', 'Active menu category not found.');
-    }
-    return this.repository.createItem({
-      tenantId: context.tenantId,
-      outletId: context.outletId,
-      categoryId,
-      name: cleanText(input?.name, 'Menu item name', NAME_MAX),
-      description: input.description === undefined
-        ? ''
-        : cleanText(input.description, 'Menu item description', DESCRIPTION_MAX, true),
-      basePriceMinorUnits: validMinorUnits(input.basePriceMinorUnits, 'Base price'),
-      customizationGroups: validateGroups(input.customizationGroups),
-    });
-  }
-
-  async setItemAvailability(
-    context: StaffContext,
-    itemId: string,
-    available: boolean,
-  ): Promise<MenuItem> {
-    requireMenuWrite(context);
     const id = requireIdentifier(itemId, 'Menu item ID');
-    if (typeof available !== 'boolean') {
-      throw new ApplicationError('VALIDATION_FAILED', 'Availability must be boolean.');
+    if (!Array.isArray(selections)) {
+      throw new ApplicationError('VALIDATION_FAILED', 'Customization selections are invalid.');
     }
-    const updated = await this.repository.setItemAvailability(
-      context.tenantId,
-      context.outletId,
-      id,
-      available,
-    );
-    if (!updated) throw new ApplicationError('NOT_FOUND', 'Menu item not found.');
-    return updated;
+    const item = await this.repository.findItemSnapshot(context.tenantId, context.outletId, id);
+    if (!item || !item.available) throw new ApplicationError('NOT_FOUND', 'Available menu item not found.');
+    const pricing = priceMenuItem(item, selections);
+    return Object.freeze({ item, pricing });
   }
 
   /** Validates selections against the current catalog and computes price server-side. */
@@ -298,6 +303,8 @@ export class CatalogService {
     }
     const item = await this.repository.findItem(context.tenantId, context.outletId, id);
     if (!item || !item.available) throw new ApplicationError('NOT_FOUND', 'Available menu item not found.');
+    return priceMenuItem(item, selections);
+  }  if (!item || !item.available) throw new ApplicationError('NOT_FOUND', 'Available menu item not found.');
 
     const byGroup = new Map<string, readonly string[]>();
     for (const selection of selections) {

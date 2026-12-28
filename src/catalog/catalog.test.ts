@@ -81,6 +81,11 @@ class FakeRepository implements CatalogRepository {
     const found = this.items.get(itemId);
     return found?.tenantId === tenantId && found.outletId === outletId ? found : null;
   }
+  async findItemSnapshot(tenantId: string, outletId: string, itemId: string): Promise<MenuItem | null> {
+    this.lastScope = [tenantId, outletId];
+    const found = this.items.get(itemId);
+    return found?.tenantId === tenantId && found.outletId === outletId ? found : null;
+  }
   async listItems(tenantId: string, outletId: string): Promise<readonly MenuItem[]> {
     this.lastScope = [tenantId, outletId];
     return [...this.items.values()].filter((value) => value.tenantId === tenantId && value.outletId === outletId);
@@ -246,5 +251,44 @@ test('unknown group supplied alongside a complete known selection is rejected', 
     { groupId: 'portion', optionIds: ['half'] },
     { groupId: 'extras', optionIds: [] },
     { groupId: 'unknown', optionIds: [] },
+  ]), 'VALIDATION_FAILED');
+});
+
+
+test('priced item snapshot reads item and customization data through one repository snapshot operation', async () => {
+  const repository = new FakeRepository();
+  let snapshotReads = 0;
+  let ordinaryReads = 0;
+  const originalSnapshot = repository.findItemSnapshot.bind(repository);
+  const originalFind = repository.findItem.bind(repository);
+  repository.findItemSnapshot = async (...args) => {
+    snapshotReads += 1;
+    return originalSnapshot(...args);
+  };
+  repository.findItem = async (...args) => {
+    ordinaryReads += 1;
+    return originalFind(...args);
+  };
+  const service = new CatalogService(repository);
+  const result = await service.getPricedItemSnapshot(guest, 'item-a', [
+    { groupId: 'portion', optionIds: ['full'] },
+    { groupId: 'extras', optionIds: ['cheese'] },
+  ]);
+  assert.equal(snapshotReads, 1);
+  assert.equal(ordinaryReads, 0);
+  assert.equal(result.item.name, 'Paneer bowl');
+  assert.equal(result.pricing.basePriceMinorUnits, 18000);
+  assert.equal(result.pricing.unitPriceMinorUnits, 19450);
+  assert.equal(result.item.customizationGroups[0]?.options[1]?.name, 'Full');
+  assert.deepEqual(repository.lastScope, ['tenant-a', 'outlet-a']);
+});
+
+test('priced item snapshot rejects unavailable items and invalid selections from the same read', async () => {
+  const repository = new FakeRepository();
+  repository.items.set('sold-out', { ...item, itemId: 'sold-out', available: false });
+  const service = new CatalogService(repository);
+  await expectError(service.getPricedItemSnapshot(guest, 'sold-out', []), 'NOT_FOUND');
+  await expectError(service.getPricedItemSnapshot(guest, 'item-a', [
+    { groupId: 'portion', optionIds: ['missing'] },
   ]), 'VALIDATION_FAILED');
 });

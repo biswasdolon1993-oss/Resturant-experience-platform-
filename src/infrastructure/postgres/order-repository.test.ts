@@ -253,7 +253,7 @@ test('rejects invalid order line snapshots and line totals from persistence', as
 test('validates service-unit type and malformed scope before database access', async () => {
   const db = new FakeDatabase();
   await assert.rejects(
-    repository(db).findOwn({ ...scope, serviceUnitType: 'ROOM' as 'TABLE', orderId: 'order-a' }),
+    repository(db).findOwn({ ...scope, serviceUnitType: 'ROOM' as unknown as OrderScope['serviceUnitType'], orderId: 'order-a' }),
     (error) => assertApplicationError(error, 'VALIDATION_FAILED'),
   );
   assert.equal(db.calls.length, 0);

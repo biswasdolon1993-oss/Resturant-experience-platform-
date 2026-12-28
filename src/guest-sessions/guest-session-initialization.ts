@@ -8,7 +8,7 @@ export interface ActiveGuestQrCredential {
   readonly tenantId: string;
   readonly outletId: string;
   readonly serviceUnitId: string;
-  readonly status: 'ACTIVE';
+  readonly status: 'ACTIVE' | 'REVOKED';
 }
 
 export interface GuestQrCredentialReader {

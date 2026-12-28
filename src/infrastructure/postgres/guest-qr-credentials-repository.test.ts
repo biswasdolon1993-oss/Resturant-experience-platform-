@@ -125,7 +125,7 @@ test('rejects invalid revocation timestamps before SQL', async () => {
 test('rotates credentials atomically under a service-unit row lock', async () => {
   const { repository, calls } = harness((call) => {
     if (/SELECT service_unit_id FROM service_units/.test(call.sql)) return [{ service_unit_id: tableId }];
-    if (/SELECT credential_id FROM service_unit_qr_credentials/.test(call.sql)) return [{ credential_id: credentialId }];
+    if (/SELECT credential_id, created_at FROM service_unit_qr_credentials/.test(call.sql)) return [{ credential_id: credentialId, created_at }];
     if (/INSERT INTO service_unit_qr_credentials/.test(call.sql)) return [row({ credential_id: replacementId })];
     return [];
   });
@@ -140,6 +140,20 @@ test('rotates credentials atomically under a service-unit row lock', async () =>
   assert.match(calls[1]!.sql, /status = 'ACTIVE'[\s\S]*FOR UPDATE/);
   assert.match(calls[2]!.sql, /SET status = 'REVOKED'/);
   assert.match(calls[3]!.sql, /INSERT INTO service_unit_qr_credentials/);
+});
+
+test('rejects a rotation timestamp earlier than the current credential creation time', async () => {
+  const { repository, calls } = harness((call) => {
+    if (/SELECT service_unit_id FROM service_units/.test(call.sql)) return [{ service_unit_id: tableId }];
+    if (/SELECT credential_id, created_at FROM service_unit_qr_credentials/.test(call.sql)) {
+      return [{ credential_id: credentialId, created_at: new Date('2026-01-01T12:00:00.000Z') }];
+    }
+    return [];
+  });
+  await assert.rejects(repository.rotate({
+    ...createInput, credentialId: replacementId, credentialHash: hashB, revokedAt,
+  }), (error: unknown) => error instanceof ApplicationError && error.code === 'VALIDATION_FAILED');
+  assert.equal(calls.length, 2);
 });
 
 test('does not rotate when no active TABLE exists', async () => {

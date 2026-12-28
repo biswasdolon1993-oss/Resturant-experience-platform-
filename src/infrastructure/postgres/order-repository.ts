@@ -227,7 +227,12 @@ export class PostgresOrderRepository implements OrderRepository {
     if (typeof input.orderId !== 'string' || !input.orderId.trim()) {
       throw new ApplicationError('VALIDATION_FAILED', 'Order ID is invalid.');
     }
-    return loadOrder(this.database, { ...input, orderId: input.orderId.trim() });
+    return this.database.transaction(async (tx) => {
+      // Both aggregate reads must share one MVCC snapshot. Under READ COMMITTED,
+      // a concurrent submit/cancel could otherwise split the parent and line states.
+      await tx.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+      return loadOrder(tx, { ...input, orderId: input.orderId.trim() });
+    });
   }
 
   async addLine(input: OrderScope & { orderId: string; expectedVersion: number; line: OrderLine }): Promise<CustomerOrder | null> {

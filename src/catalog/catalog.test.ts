@@ -155,6 +155,10 @@ test('item creation validates customization group limits and unique identifiers'
     categoryId: 'cat-a', name: 'Invalid', basePriceMinorUnits: 100,
     customizationGroups: [groups[0], groups[0]],
   }), 'VALIDATION_FAILED');
+  await expectError(service.createItem(owner, {
+    categoryId: 'cat-a', name: 'Invalid optional group', basePriceMinorUnits: 100,
+    customizationGroups: [{ ...groups[1], minSelections: 1 }],
+  }), 'VALIDATION_FAILED');
 });
 
 test('guest menu contains only available items and active categories in its own outlet', async () => {

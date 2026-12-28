@@ -121,9 +121,13 @@ test('rejects malformed and non-canonical QR secrets before repository access', 
 });
 
 test('returns the same safe error for unknown and revoked QR credentials', async () => {
-  const { service, calls } = harness({ credential: null });
-  await assert.rejects(service.initialize(rawQrSecret), /invalid or unavailable/);
-  assert.deepEqual(calls.map((call) => call.name), ['findActiveByHash']);
+  const unknown = harness({ credential: null });
+  await assert.rejects(unknown.service.initialize(rawQrSecret), /invalid or unavailable/);
+  assert.deepEqual(unknown.calls.map((call) => call.name), ['findActiveByHash']);
+
+  const revoked = harness({ credential: Object.freeze({ ...credential, status: 'REVOKED' }) });
+  await assert.rejects(revoked.service.initialize(rawQrSecret), /invalid or unavailable/);
+  assert.deepEqual(revoked.calls.map((call) => call.name), ['findActiveByHash']);
 });
 
 test('rejects an inactive table before session lookup', async () => {

@@ -79,7 +79,11 @@ function mapSession(row: SessionRow): ActiveStaffSessionRecord {
  * it is never accepted from the caller or inferred from a client request.
  */
 export class PostgresStaffSessionRepository implements StaffSessionRepository {
-  constructor(private readonly database: Database) {}
+  private readonly database: Database;
+
+  constructor(database: Database) {
+    this.database = database;
+  }
 
   async create(record: NewStaffSessionRecord): Promise<void> {
     requireHash(record.tokenHash);

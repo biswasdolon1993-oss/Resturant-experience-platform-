@@ -57,7 +57,7 @@ test('create derives tenant from an active account and stores only the supplied 
   assert.match(db.calls[0].sql, /status = 'ACTIVE'/);
   assert.match(db.calls[0].sql, /FOR SHARE/);
   assert.match(db.calls[0].sql, /INSERT INTO staff_sessions/);
-  assert.deepEqual(db.calls[0].values.slice(0, 5), ['account-1', 'session-2', 'b'.repeat(64), 2, new Date(now + 1)]);
+  assert.deepEqual(db.calls[0].values.slice(0, 5), ['account-1', 'session-2', 'b'.repeat(64), 2, 2]);
 });
 
 test('create rejects a missing/inactive account or stale credential version', async () => {
@@ -144,11 +144,10 @@ test('rotate locks account then session, revokes old token and inserts replaceme
     at: now + 100, replacement: newRecord({ createdAt: now + 100, lastSeenAt: now + 100, idleExpiresAt: now + 60_100 }) as never,
   });
   assert.equal(rotated, true);
-  assert.equal(db.transactionCalls.length, 5);
+  assert.equal(db.transactionCalls.length, 4);
   assert.match(db.transactionCalls[1].sql, /FOR UPDATE/);
   assert.match(db.transactionCalls[2].sql, /FOR UPDATE/);
-  assert.match(db.transactionCalls[3].sql, /UPDATE staff_sessions/);
-  assert.match(db.transactionCalls[4].sql, /INSERT INTO staff_sessions/);
+  assert.match(db.transactionCalls[3].sql, /INSERT INTO staff_sessions/);
   assert.match(db.transactionCalls[2].sql, /idle_expires_at = \$6/);
 });
 

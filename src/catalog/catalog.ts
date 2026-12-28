@@ -163,8 +163,8 @@ function validateGroups(groups: unknown): readonly CustomizationGroup[] {
     if (maxSelections < 1 || minSelections > maxSelections || maxSelections > group.options.length) {
       throw new ApplicationError('VALIDATION_FAILED', 'Customization selection limits are invalid.');
     }
-    if (group.required && minSelections < 1) {
-      throw new ApplicationError('VALIDATION_FAILED', 'Required groups must have at least one required selection.');
+    if ((group.required && minSelections < 1) || (!group.required && minSelections !== 0)) {
+      throw new ApplicationError('VALIDATION_FAILED', 'Required groups need a positive minimum; optional groups must allow zero selections.');
     }
     const optionIds = new Set<string>();
     const options = group.options.map((rawOption: unknown): CustomizationOption => {

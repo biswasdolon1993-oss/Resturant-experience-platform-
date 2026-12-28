@@ -164,6 +164,7 @@ test('item creation validates customization group limits and unique identifiers'
 test('guest menu contains only available items and active categories in its own outlet', async () => {
   const repository = new FakeRepository();
   repository.categories.set('inactive', { ...category, categoryId: 'inactive', active: false });
+  repository.items.set('hidden-category', { ...item, itemId: 'hidden-category', categoryId: 'inactive' });
   repository.items.set('sold-out', { ...item, itemId: 'sold-out', available: false });
   repository.items.set('foreign', { ...item, itemId: 'foreign', tenantId: 'tenant-other' });
   const service = new CatalogService(repository);

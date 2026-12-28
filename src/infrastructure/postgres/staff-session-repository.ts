@@ -92,6 +92,7 @@ export class PostgresStaffSessionRepository implements StaffSessionRepository {
       || !Number.isSafeInteger(record.credentialVersion) || record.credentialVersion < 1
       || record.revokedAt !== null
       || record.createdAt > record.lastSeenAt
+      || record.idleExpiresAt <= record.lastSeenAt
       || record.idleExpiresAt > record.absoluteExpiresAt
       || record.lastSeenAt >= record.absoluteExpiresAt
     ) {
@@ -104,20 +105,19 @@ export class PostgresStaffSessionRepository implements StaffSessionRepository {
          FROM staff_accounts
          WHERE account_id = $1
            AND status = 'ACTIVE'
-           AND credential_version = $5
+           AND credential_version = $4
          FOR SHARE
        )
        INSERT INTO staff_sessions (
          tenant_id, session_id, account_id, token_hash, credential_version,
          created_at, last_seen_at, idle_expires_at, absolute_expires_at, revoked_at
        )
-       SELECT tenant_id, $2, account_id, $3, $5, $6, $7, $8, $9, NULL
+       SELECT tenant_id, $2, account_id, $3, $4, $5, $6, $7, $8, NULL
        FROM eligible_account
        RETURNING session_id`,
       [
         record.accountId, record.sessionId, record.tokenHash,
-        record.credentialVersion, record.credentialVersion,
-        createdAt, lastSeenAt, idleExpiresAt, absoluteExpiresAt,
+        record.credentialVersion, createdAt, lastSeenAt, idleExpiresAt, absoluteExpiresAt,
       ],
     );
     if (result.rows.length !== 1) {
@@ -250,7 +250,10 @@ export class PostgresStaffSessionRepository implements StaffSessionRepository {
       || replacement.credentialVersion !== input.credentialVersion
       || replacement.createdAt !== input.at
       || replacement.lastSeenAt !== input.at
+      || typeof replacement.accountId !== 'string'
       || replacement.accountId.trim().length === 0
+      || typeof replacement.sessionId !== 'string'
+      || replacement.sessionId.length === 0
       || replacement.revokedAt !== null
       || replacement.absoluteExpiresAt !== input.expectedAbsoluteExpiresAt
       || replacement.idleExpiresAt <= input.at

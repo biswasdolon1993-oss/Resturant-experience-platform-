@@ -189,10 +189,9 @@ export class OrderingService {
     if (!order) throw new ApplicationError('NOT_FOUND', 'Order not found.');
     if (order.status !== 'DRAFT') throw new ApplicationError('CONFLICT_STATE', 'Only draft orders can be modified.');
 
-    const menu = await this.catalog.listMenu(context);
-    const item = menu.items.find((candidate) => candidate.itemId === itemId);
-    if (!item) throw new ApplicationError('NOT_FOUND', 'Available menu item not found.');
-    const pricing = await this.catalog.priceSelection(context, itemId, input.customizations);
+    const catalogSnapshot = await this.catalog.getPricedItemSnapshot(context, itemId, input.customizations);
+    const item = catalogSnapshot.item;
+    const pricing = catalogSnapshot.pricing;
     const snapshot = snapshotItem(item, pricing.selectedCustomizations);
     const snapshotAdjustment = snapshot.customizations.reduce((sum, group) => sum + group.priceDeltaMinorUnits, 0);
     if (!Number.isSafeInteger(snapshotAdjustment) ||

@@ -57,7 +57,7 @@ test('create derives tenant from an active account and stores only the supplied 
   assert.match(db.calls[0].sql, /status = 'ACTIVE'/);
   assert.match(db.calls[0].sql, /FOR SHARE/);
   assert.match(db.calls[0].sql, /INSERT INTO staff_sessions/);
-  assert.deepEqual(db.calls[0].values.slice(0, 5), ['account-1', 'session-2', 'b'.repeat(64), 2, 2]);
+  assert.deepEqual(db.calls[0].values.slice(0, 5), ['account-1', 'session-2', 'b'.repeat(64), 2, new Date(now + 1)]);
 });
 
 test('create rejects a missing/inactive account or stale credential version', async () => {
@@ -144,10 +144,11 @@ test('rotate locks account then session, revokes old token and inserts replaceme
     at: now + 100, replacement: newRecord({ createdAt: now + 100, lastSeenAt: now + 100, idleExpiresAt: now + 60_100 }) as never,
   });
   assert.equal(rotated, true);
-  assert.equal(db.transactionCalls.length, 4);
+  assert.equal(db.transactionCalls.length, 5);
   assert.match(db.transactionCalls[1].sql, /FOR UPDATE/);
   assert.match(db.transactionCalls[2].sql, /FOR UPDATE/);
-  assert.match(db.transactionCalls[3].sql, /INSERT INTO staff_sessions/);
+  assert.match(db.transactionCalls[3].sql, /UPDATE staff_sessions/);
+  assert.match(db.transactionCalls[4].sql, /INSERT INTO staff_sessions/);
   assert.match(db.transactionCalls[2].sql, /idle_expires_at = \$6/);
 });
 
@@ -163,13 +164,19 @@ test('rotate returns false when old session or active account revalidation fails
   assert.equal(db.transactionCalls.length, 1);
 });
 
-test('rotate rejects mismatched replacement identity before database access', async () => {
+test('rotate rejects mismatched replacement identity after locking the old session without mutating it', async () => {
   const db = new FakeDatabase();
+  db.queryHandler = (sql) => {
+    if (/SELECT tenant_id, session_id, account_id, token_hash/.test(sql)) return result([row]);
+    if (/SELECT tenant_id, account_id/.test(sql)) return result([{ tenant_id: 'tenant-1', account_id: 'account-1' } as unknown as QueryResultRow]);
+    return result([row]);
+  };
   const rotated = await repository(db).rotate({
     oldSessionId: 'session-1', oldTokenHash: hash, credentialVersion: 2,
     expectedIdleExpiresAt: now + 60_000, expectedAbsoluteExpiresAt: now + 3_600_000,
     at: now + 100, replacement: newRecord({ accountId: 'other-account', createdAt: now + 100, lastSeenAt: now + 100, idleExpiresAt: now + 60_100 }) as never,
   });
   assert.equal(rotated, false);
-  assert.equal(db.transactionCalls.length, 0);
+  assert.equal(db.transactionCalls.length, 3);
+  assert.equal(db.transactionCalls.some((call) => /UPDATE staff_sessions|INSERT INTO staff_sessions/.test(call.sql)), false);
 });

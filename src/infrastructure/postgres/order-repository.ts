@@ -148,7 +148,13 @@ function validTimestamp(value: Date, field: string): Date {
   return new Date(value.getTime());
 }
 function validateScope(scope: OrderScope): void {
-  for (const [key, value] of Object.entries(scope)) {
+  const identifiers: readonly [string, unknown][] = [
+    ['tenantId', scope.tenantId],
+    ['outletId', scope.outletId],
+    ['serviceUnitId', scope.serviceUnitId],
+    ['serviceUnitSessionId', scope.serviceUnitSessionId],
+  ];
+  for (const [key, value] of identifiers) {
     if (typeof value !== 'string' || value.trim().length === 0) {
       throw new ApplicationError('VALIDATION_FAILED', key + ' is invalid.');
     }

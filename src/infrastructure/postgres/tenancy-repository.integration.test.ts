@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { isIP } from 'node:net';
 import { createPostgresDatabase } from './database.ts';
 import { PostgresTenancyRepository } from './tenancy-repository.ts';
 
@@ -11,7 +12,16 @@ test('PostgresTenancyRepository live PostgreSQL integration', {
     ? 'Set TEST_DATABASE_URL to an explicitly designated disposable test database.'
     : false,
 }, async (t) => {
-  const databaseName = new URL(connectionString!).pathname.replace(/^\/+/, '');
+  const databaseUrl = new URL(connectionString!);
+  const databaseName = databaseUrl.pathname.replace(/^\/+/, '');
+  const hostname = databaseUrl.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  const isLoopbackHost = hostname === 'localhost'
+    || (isIP(hostname) === 4 && Number(hostname.split('.')[0]) === 127)
+    || (isIP(hostname) === 6 && hostname === '::1');
+
+  if (!isLoopbackHost) {
+    throw new Error('Refusing to run destructive integration cleanup against a non-loopback database host.');
+  }
   if (!/(^|[_-])test($|[_-])/i.test(databaseName)) {
     throw new Error('Refusing to run destructive integration cleanup against a database not explicitly named as a test database.');
   }

@@ -304,57 +304,5 @@ export class CatalogService {
     const item = await this.repository.findItem(context.tenantId, context.outletId, id);
     if (!item || !item.available) throw new ApplicationError('NOT_FOUND', 'Available menu item not found.');
     return priceMenuItem(item, selections);
-  }  if (!item || !item.available) throw new ApplicationError('NOT_FOUND', 'Available menu item not found.');
-
-    const byGroup = new Map<string, readonly string[]>();
-    for (const selection of selections) {
-      if (!selection || typeof selection !== 'object' ||
-          typeof selection.groupId !== 'string' || !Array.isArray(selection.optionIds) ||
-          byGroup.has(selection.groupId)) {
-        throw new ApplicationError('VALIDATION_FAILED', 'Customization selections are invalid.');
-      }
-      byGroup.set(selection.groupId, selection.optionIds);
-    }
-
-    let adjustment = 0;
-    const normalizedSelections: SelectedCustomization[] = [];
-    for (const group of item.customizationGroups) {
-      const chosen = byGroup.get(group.groupId) ?? [];
-      if (chosen.length < group.minSelections || chosen.length > group.maxSelections ||
-          (group.required && chosen.length === 0)) {
-        throw new ApplicationError('VALIDATION_FAILED', 'Customization selection count is invalid.');
-      }
-      if (new Set(chosen).size !== chosen.length) {
-        throw new ApplicationError('VALIDATION_FAILED', 'Duplicate customization options are not allowed.');
-      }
-      const chosenOptions = chosen.map((optionId) => {
-        const option = group.options.find((candidate) => candidate.optionId === optionId && candidate.active);
-        if (!option) throw new ApplicationError('VALIDATION_FAILED', 'A selected customization is unavailable.');
-        return option;
-      });
-      for (const option of chosenOptions) {
-        adjustment += option.priceDeltaMinorUnits;
-        if (!Number.isSafeInteger(adjustment)) {
-          throw new ApplicationError('VALIDATION_FAILED', 'Customization price is outside the supported range.');
-        }
-      }
-      if (chosen.length > 0) {
-        normalizedSelections.push(Object.freeze({ groupId: group.groupId, optionIds: Object.freeze([...chosen]) }));
-      }
-    }
-    if ([...byGroup.keys()].some((groupId) => !item.customizationGroups.some((group) => group.groupId === groupId))) {
-      throw new ApplicationError('VALIDATION_FAILED', 'Unknown customization group.');
-    }
-    const unitPrice = item.basePriceMinorUnits + adjustment;
-    if (!Number.isSafeInteger(unitPrice) || unitPrice < 0) {
-      throw new ApplicationError('VALIDATION_FAILED', 'Calculated menu item price is invalid.');
-    }
-    return Object.freeze({
-      itemId: item.itemId,
-      basePriceMinorUnits: item.basePriceMinorUnits,
-      customizationPriceDeltaMinorUnits: adjustment,
-      unitPriceMinorUnits: unitPrice,
-      selectedCustomizations: Object.freeze(normalizedSelections),
-    });
   }
 }

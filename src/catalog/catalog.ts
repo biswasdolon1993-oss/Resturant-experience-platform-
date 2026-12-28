@@ -205,7 +205,11 @@ function requireIdentifier(value: unknown, field: string): string {
 
 /** Deterministic catalog application contract. Authentication trust is established by transport. */
 export class CatalogService {
-  constructor(private readonly repository: CatalogRepository) {}
+  private readonly repository: CatalogRepository;
+
+  constructor(repository: CatalogRepository) {
+    this.repository = repository;
+  }
 
   async createCategory(context: StaffContext, input: CreateCategoryInput): Promise<MenuCategory> {
     requireMenuWrite(context);

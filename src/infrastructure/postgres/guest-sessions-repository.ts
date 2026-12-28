@@ -114,32 +114,27 @@ export class PostgresGuestSessionsRepository implements GuestSessionsRepository 
     readonly tenantId: string; readonly outletId: string; readonly serviceUnitId: string;
     readonly serviceUnitSessionId: string; readonly openedAt: Date;
   }): Promise<GuestServiceUnitSession | null> {
-    try {
-      return await this.database.transaction(async (tx: SqlExecutor) => {
-        const unitResult = await tx.query<ServiceUnitRow>(
-          `SELECT ${UNIT_COLUMNS} FROM service_units
-           WHERE tenant_id = $1 AND outlet_id = $2 AND service_unit_id = $3 FOR UPDATE`,
-          [input.tenantId, input.outletId, input.serviceUnitId],
-        );
-        const unit = first(unitResult.rows);
-        if (!unit) return null;
-        const mapped = mapUnit(unit);
-        if (mapped.status !== 'ACTIVE' || mapped.unitType !== 'TABLE') return null;
-        const inserted = await tx.query<GuestSessionRow>(
-          `INSERT INTO service_unit_sessions
-             (tenant_id, outlet_id, service_unit_id, service_unit_session_id, status, opened_at)
-           VALUES ($1, $2, $3, $4, 'OPEN', $5)
-           ON CONFLICT (tenant_id, outlet_id, service_unit_id) WHERE status = 'OPEN' DO NOTHING
-           RETURNING ${SESSION_COLUMNS}`,
-          [input.tenantId, input.outletId, input.serviceUnitId, input.serviceUnitSessionId, input.openedAt],
-        );
-        const row = first(inserted.rows);
-        return row ? mapSession(row) : null;
-      });
-    } catch (error) {
-      if (isUniqueViolation(error)) return null;
-      throw error;
-    }
+    return this.database.transaction(async (tx: SqlExecutor) => {
+      const unitResult = await tx.query<ServiceUnitRow>(
+        `SELECT ${UNIT_COLUMNS} FROM service_units
+         WHERE tenant_id = $1 AND outlet_id = $2 AND service_unit_id = $3 FOR UPDATE`,
+        [input.tenantId, input.outletId, input.serviceUnitId],
+      );
+      const unit = first(unitResult.rows);
+      if (!unit) return null;
+      const mapped = mapUnit(unit);
+      if (mapped.status !== 'ACTIVE' || mapped.unitType !== 'TABLE') return null;
+      const inserted = await tx.query<GuestSessionRow>(
+        `INSERT INTO service_unit_sessions
+           (tenant_id, outlet_id, service_unit_id, service_unit_session_id, status, opened_at)
+         VALUES ($1, $2, $3, $4, 'OPEN', $5)
+         ON CONFLICT (tenant_id, outlet_id, service_unit_id) WHERE status = 'OPEN' DO NOTHING
+         RETURNING ${SESSION_COLUMNS}`,
+        [input.tenantId, input.outletId, input.serviceUnitId, input.serviceUnitSessionId, input.openedAt],
+      );
+      const row = first(inserted.rows);
+      return row ? mapSession(row) : null;
+    });
   }
 
   async findSession(tenantId: string, outletId: string, serviceUnitSessionId: string): Promise<GuestServiceUnitSession | null> {

@@ -60,7 +60,6 @@ CREATE TABLE outbox_events (
   CONSTRAINT outbox_events_delivery_state
     CHECK (
       (status = 'PENDING'
-        AND first_failed_at IS NULL
         AND delivered_at IS NULL
         AND next_attempt_at IS NOT NULL)
       OR

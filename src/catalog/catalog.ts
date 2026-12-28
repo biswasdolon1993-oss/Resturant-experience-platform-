@@ -85,8 +85,6 @@ export interface CatalogRepository {
     readonly customizationGroups: readonly CustomizationGroup[];
   }): Promise<MenuItem>;
   findItem(tenantId: string, outletId: string, itemId: string): Promise<MenuItem | null>;
-  /** Returns item, groups and options from one consistent catalog read snapshot. */
-  findItemSnapshot(tenantId: string, outletId: string, itemId: string): Promise<MenuItem | null>;
   listItems(tenantId: string, outletId: string): Promise<readonly MenuItem[]>;
   setItemAvailability(
     tenantId: string,
@@ -94,6 +92,11 @@ export interface CatalogRepository {
     itemId: string,
     available: boolean,
   ): Promise<MenuItem | null>;
+}
+
+/** Optional capability implemented by repositories that can guarantee one consistent item/group/option read snapshot. */
+export interface CatalogSnapshotRepository {
+  findItemSnapshot(tenantId: string, outletId: string, itemId: string): Promise<MenuItem | null>;
 }
 
 const NAME_MAX = 120;
@@ -282,7 +285,11 @@ export class CatalogService {
     if (!Array.isArray(selections)) {
       throw new ApplicationError('VALIDATION_FAILED', 'Customization selections are invalid.');
     }
-    const item = await this.repository.findItemSnapshot(context.tenantId, context.outletId, id);
+    const snapshotRepository = this.repository as CatalogRepository & Partial<CatalogSnapshotRepository>;
+    if (typeof snapshotRepository.findItemSnapshot !== 'function') {
+      throw new ApplicationError('INTERNAL', 'Consistent catalog snapshot reads are not available.');
+    }
+    const item = await snapshotRepository.findItemSnapshot(context.tenantId, context.outletId, id);
     if (!item || !item.available) throw new ApplicationError('NOT_FOUND', 'Available menu item not found.');
     const pricing = priceMenuItem(item, selections);
     return Object.freeze({ item, pricing });

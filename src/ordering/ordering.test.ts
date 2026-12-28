@@ -28,12 +28,30 @@ const item: MenuItem = {
 };
 
 class FakeCatalogRepository implements CatalogRepository {
+  snapshotCalls = 0;
+  listCategoriesCalls = 0;
+  listItemsCalls = 0;
+  findItemCalls = 0;
+
   async createCategory(_input: { tenantId: string; outletId: string; name: string; sortOrder: number }): Promise<MenuCategory> { return category; }
-  async listCategories(_tenantId: string, _outletId: string): Promise<readonly MenuCategory[]> { return [category]; }
+  async listCategories(_tenantId: string, _outletId: string): Promise<readonly MenuCategory[]> {
+    this.listCategoriesCalls += 1;
+    return [category];
+  }
   async findCategory(_tenantId: string, _outletId: string, _categoryId: string): Promise<MenuCategory | null> { return category; }
   async createItem(_input: { tenantId: string; outletId: string; categoryId: string; name: string; description: string; basePriceMinorUnits: number; customizationGroups: readonly CustomizationGroup[] }): Promise<MenuItem> { return item; }
-  async findItem(_tenantId: string, _outletId: string, itemId: string): Promise<MenuItem | null> { return itemId === item.itemId ? item : null; }
-  async listItems(_tenantId: string, _outletId: string): Promise<readonly MenuItem[]> { return [item]; }
+  async findItem(_tenantId: string, _outletId: string, itemId: string): Promise<MenuItem | null> {
+    this.findItemCalls += 1;
+    return itemId === item.itemId ? item : null;
+  }
+  async findItemSnapshot(tenantId: string, outletId: string, itemId: string): Promise<MenuItem | null> {
+    this.snapshotCalls += 1;
+    return tenantId === item.tenantId && outletId === item.outletId && itemId === item.itemId ? item : null;
+  }
+  async listItems(_tenantId: string, _outletId: string): Promise<readonly MenuItem[]> {
+    this.listItemsCalls += 1;
+    return [item];
+  }
   async setItemAvailability(_tenantId: string, _outletId: string, _itemId: string, _available: boolean): Promise<MenuItem | null> { return item; }
 }
 
@@ -105,8 +123,13 @@ function expectError(promise: Promise<unknown>, code: string): Promise<void> {
 }
 function setup() {
   const orders = new FakeOrderRepository();
-  const catalog = new CatalogService(new FakeCatalogRepository());
-  return { orders, service: new OrderingService(orders, catalog, () => new Date('2026-01-01T00:00:00.000Z')) };
+  const catalogRepository = new FakeCatalogRepository();
+  const catalog = new CatalogService(catalogRepository);
+  return {
+    orders,
+    catalogRepository,
+    service: new OrderingService(orders, catalog, () => new Date('2026-01-01T00:00:00.000Z')),
+  };
 }
 
 test('creates a draft with server-derived tenant, outlet and guest-session scope', async () => {
@@ -140,6 +163,24 @@ test('adds catalog-validated options and server-calculated price', async () => {
   assert.equal(updated.lines[0].customerInstructions, 'Sauce on side');
   assert.ok(Object.isFrozen(updated.lines[0].snapshot));
 });
+test('addLine obtains item details and price through exactly one catalog snapshot read', async () => {
+  const { service, catalogRepository } = setup();
+  const draft = await service.createDraft(guest);
+
+  const updated = await service.addLine(guest, draft.orderId, {
+    itemId: 'item-a',
+    quantity: 1,
+    customizations: [{ groupId: 'portion', optionIds: ['full'] }],
+  });
+
+  assert.equal(updated.lines[0].snapshot.itemName, 'Paneer bowl');
+  assert.equal(updated.lines[0].unitPriceMinorUnits, 19200);
+  assert.equal(catalogRepository.snapshotCalls, 1);
+  assert.equal(catalogRepository.listCategoriesCalls, 0);
+  assert.equal(catalogRepository.listItemsCalls, 0);
+  assert.equal(catalogRepository.findItemCalls, 0);
+});
+
 test('stores immutable descriptive and price snapshots on the order line', async () => {
   const { service } = setup();
   const draft = await service.createDraft(guest);

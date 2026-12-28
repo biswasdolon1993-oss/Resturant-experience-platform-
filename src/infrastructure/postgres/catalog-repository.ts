@@ -3,6 +3,7 @@ import type { Database, SqlExecutor } from './database.ts';
 import { ApplicationError } from '../../shared-kernel/errors.ts';
 import type {
   CatalogRepository,
+  CatalogSnapshotRepository,
   CustomizationGroup,
   MenuCategory,
   MenuItem,
@@ -194,7 +195,7 @@ async function loadItem(
 }
 
 /** PostgreSQL catalog persistence. Every read/write is explicitly tenant/outlet scoped. */
-export class PostgresCatalogRepository implements CatalogRepository {
+export class PostgresCatalogRepository implements CatalogRepository, CatalogSnapshotRepository {
   private readonly database: Database;
 
   constructor(database: Database) {
@@ -292,6 +293,17 @@ export class PostgresCatalogRepository implements CatalogRepository {
       const created = await loadItem(transaction, input.tenantId, input.outletId, item.item_id);
       if (!created) throw new ApplicationError('INTERNAL', 'Persisted catalog item could not be reloaded.');
       return created;
+    });
+  }
+
+  /**
+   * Reads the item and all customization data from one PostgreSQL MVCC snapshot.
+   * REPEATABLE READ keeps the item, groups and options consistent across statements.
+   */
+  async findItemSnapshot(tenantId: string, outletId: string, itemId: string): Promise<MenuItem | null> {
+    return this.database.transaction(async (transaction) => {
+      await transaction.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+      return loadItem(transaction, tenantId, outletId, itemId);
     });
   }
 

@@ -10,7 +10,7 @@ CREATE TABLE menu_categories (
   outlet_id UUID NOT NULL,
   category_id UUID NOT NULL DEFAULT gen_random_uuid(),
   name VARCHAR(120) NOT NULL,
-  sort_order INTEGER NOT NULL DEFAULT 0,
+  sort_order BIGINT NOT NULL DEFAULT 0,
   active BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -21,7 +21,8 @@ CREATE TABLE menu_categories (
     REFERENCES outlets (tenant_id, outlet_id) ON DELETE RESTRICT,
   CONSTRAINT menu_categories_name_nonblank
     CHECK (length(btrim(name)) BETWEEN 1 AND 120),
-  CONSTRAINT menu_categories_sort_order_nonnegative CHECK (sort_order >= 0)
+  CONSTRAINT menu_categories_sort_order_safe_integer
+    CHECK (sort_order BETWEEN 0 AND 9007199254740991)
 );
 
 CREATE INDEX menu_categories_outlet_order_idx

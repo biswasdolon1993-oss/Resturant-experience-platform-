@@ -159,8 +159,13 @@ test('createItem propagates transaction failure so partial catalog writes roll b
   await assert.rejects(repository(db).createItem({
     tenantId: 'tenant-a', outletId: 'outlet-a', categoryId: 'category-a',
     name: 'Paneer bowl', description: '', basePriceMinorUnits: 18000,
-    customizationGroups: [],
+    customizationGroups: [{
+      groupId: 'portion', name: 'Portion', required: true, minSelections: 1, maxSelections: 1,
+      options: [{ optionId: 'half', name: 'Half', priceDeltaMinorUnits: 0, active: true }],
+    }],
   }), /simulated option insert failure/);
+  assert.equal(db.rolledBack, true);
+  assert.equal(db.transactionCalls.length, 3);
 });
 
 test('findItem loads only a record in the requested tenant and outlet', async () => {

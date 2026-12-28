@@ -16,7 +16,7 @@ const outletId = 'outlet-1';
 const serviceUnitId = 'table-1';
 const serviceUnitSessionId = 'session-1';
 const rawQrSecret = randomBytes(32).toString('base64url');
-const credentialHash = createHash('sha256').update(Buffer.from(rawQrSecret, 'base64url')).digest('hex');
+const credentialHash = createHash('sha256').update(rawQrSecret, 'utf8').digest('hex');
 
 const credential: ActiveGuestQrCredential = Object.freeze({
   credentialId: 'credential-1', tenantId, outletId, serviceUnitId, status: 'ACTIVE',
@@ -155,7 +155,6 @@ test('rejects a non-OPEN session returned by the persistence boundary', async ()
 });
 
 test('rejects a signing secret shorter than 32 bytes at construction', () => {
-  const { service: _service } = harness();
   assert.throws(() => new GuestSessionInitializationService(
     { async findActiveByHash() { return credential; } },
     {

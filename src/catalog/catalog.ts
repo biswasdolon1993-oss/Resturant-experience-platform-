@@ -229,9 +229,13 @@ export class CatalogService {
       this.repository.listCategories(context.tenantId, context.outletId),
       this.repository.listItems(context.tenantId, context.outletId),
     ]);
+    const activeCategories = categories.filter((category) => category.active);
+    const activeCategoryIds = new Set(activeCategories.map((category) => category.categoryId));
     return Object.freeze({
-      categories: Object.freeze(categories.filter((category) => category.active)),
-      items: Object.freeze(items.filter((item) => item.available)),
+      categories: Object.freeze(activeCategories),
+      items: Object.freeze(items.filter(
+        (item) => item.available && activeCategoryIds.has(item.categoryId),
+      )),
     });
   }
 

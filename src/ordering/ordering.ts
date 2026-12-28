@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { GuestContext } from '../shared-kernel/request-context.ts';
 import { ApplicationError } from '../shared-kernel/errors.ts';
-import { CatalogService, type MenuItem, type SelectedCustomization } from '../catalog/catalog.ts';
+import type { CatalogService, MenuItem, SelectedCustomization } from '../catalog/catalog.ts';
 
 export type OrderStatus = 'DRAFT' | 'SUBMITTED' | 'CANCELLED';
 export type OrderLineStatus = 'DRAFT' | 'SUBMITTED' | 'CANCELLED';

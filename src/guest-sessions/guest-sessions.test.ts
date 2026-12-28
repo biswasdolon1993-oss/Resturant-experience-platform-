@@ -109,7 +109,7 @@ test('returns NOT_FOUND for a table outside the caller outlet', async () => {
 });
 
 test('opens a session with server-generated identity and verified scope', async () => {
-  let received: Record<string, unknown> | undefined;
+  let received: { tenantId: string; outletId: string; serviceUnitId: string; serviceUnitSessionId: string } | undefined;
   const service = new GuestSessionsService(repository({
     async openSession(input) { received = input; return session({ serviceUnitSessionId: input.serviceUnitSessionId }); },
   }), () => at);

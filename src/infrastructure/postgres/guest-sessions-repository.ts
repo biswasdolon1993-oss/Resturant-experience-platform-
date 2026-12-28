@@ -70,7 +70,11 @@ function first<T>(rows: readonly T[]): T | null { return rows[0] ?? null; }
  * Session rows are ownership references, not proof of QR authenticity or guest identity.
  */
 export class PostgresGuestSessionsRepository implements GuestSessionsRepository {
-  constructor(private readonly database: Database) {}
+  private readonly database: Database;
+
+  constructor(database: Database) {
+    this.database = database;
+  }
 
   async createServiceUnit(input: {
     readonly tenantId: string; readonly outletId: string; readonly serviceUnitId: string;

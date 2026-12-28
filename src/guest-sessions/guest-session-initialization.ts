@@ -26,7 +26,7 @@ const QR_SECRET_BYTES = 32;
 const QR_SECRET_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const TOKEN_TTL_MS = 5 * 60 * 1000;
 
-function parseQrSecret(value: unknown): Buffer {
+function parseQrSecret(value: unknown): string {
   if (typeof value !== 'string' || !QR_SECRET_PATTERN.test(value)) {
     throw new ApplicationError('NOT_FOUND', 'This table QR code is invalid or unavailable.');
   }
@@ -34,7 +34,7 @@ function parseQrSecret(value: unknown): Buffer {
   if (decoded.length !== QR_SECRET_BYTES || decoded.toString('base64url') !== value) {
     throw new ApplicationError('NOT_FOUND', 'This table QR code is invalid or unavailable.');
   }
-  return decoded;
+  return value;
 }
 
 function validNow(value: Date): Date {
@@ -76,8 +76,8 @@ export class GuestSessionInitializationService {
   }
 
   async initialize(rawQrSecret: string): Promise<GuestSessionInitializationResult> {
-    const decodedSecret = parseQrSecret(rawQrSecret);
-    const credentialHash = createHash('sha256').update(decodedSecret).digest('hex');
+    parseQrSecret(rawQrSecret);
+    const credentialHash = createHash('sha256').update(rawQrSecret, 'utf8').digest('hex');
     const credential = await this.qrCredentials.findActiveByHash(credentialHash);
     if (!credential || credential.status !== 'ACTIVE') {
       throw new ApplicationError('NOT_FOUND', 'This table QR code is invalid or unavailable.');
@@ -92,6 +92,8 @@ export class GuestSessionInitializationService {
       throw new ApplicationError('NOT_FOUND', 'This table QR code is invalid or unavailable.');
     }
 
+    const initializedAt = validNow(this.now());
+
     let session: GuestServiceUnitSession | null = await this.sessions.findOpenSession(
       credential.tenantId,
       credential.outletId,
@@ -99,13 +101,12 @@ export class GuestSessionInitializationService {
     );
 
     if (!session) {
-      const openedAt = validNow(this.now());
       session = await this.sessions.openSession({
         tenantId: credential.tenantId,
         outletId: credential.outletId,
         serviceUnitId: credential.serviceUnitId,
         serviceUnitSessionId: randomUUID(),
-        openedAt,
+        openedAt: initializedAt,
       });
 
       // Another initializer may have opened the table session after our read.
@@ -125,7 +126,7 @@ export class GuestSessionInitializationService {
       throw new ApplicationError('CONFLICT_STATE', 'A guest session could not be initialized. Please try again.');
     }
 
-    const issuedAt = validNow(this.now()).getTime();
+    const issuedAt = initializedAt.getTime();
     const token = createGuestSessionToken({
       tenantId: credential.tenantId,
       outletId: credential.outletId,

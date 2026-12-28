@@ -65,10 +65,6 @@ function mapSession(row: GuestSessionRow): GuestServiceUnitSession {
   });
 }
 function first<T>(rows: readonly T[]): T | null { return rows[0] ?? null; }
-function isUniqueViolation(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error
-    && (error as { code?: unknown }).code === '23505';
-}
 
 /** PostgreSQL persistence for TABLE service units and guest sessions.
  * Session rows are ownership references, not proof of QR authenticity or guest identity.

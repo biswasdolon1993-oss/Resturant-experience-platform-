@@ -248,3 +248,62 @@ test('invalid persisted customization cardinality fails closed', async () => {
   };
   await assert.rejects(repository(db).findItem('tenant-a', 'outlet-a', 'item-a'), /invalid customization selection limits/);
 });
+
+
+test('findItemSnapshot reads item, groups and options in one repeatable-read read-only transaction', async () => {
+  const db = new FakeDatabase();
+  db.queryHandler = (sql) => {
+    if (/FROM menu_items/.test(sql)) return result([itemRow as unknown as QueryResultRow]);
+    if (/FROM customization_groups/.test(sql)) return result([groupRow as unknown as QueryResultRow]);
+    if (/FROM customization_options/.test(sql)) return result(optionRows as unknown as QueryResultRow[]);
+    return result([]);
+  };
+
+  const found = await repository(db).findItemSnapshot('tenant-a', 'outlet-a', 'item-a');
+
+  assert.equal(found?.name, 'Paneer bowl');
+  assert.equal(found?.basePriceMinorUnits, 18000);
+  assert.equal(found?.customizationGroups[0].name, 'Portion');
+  assert.equal(found?.customizationGroups[0].options[1].name, 'Full');
+  assert.equal(found?.customizationGroups[0].options[1].priceDeltaMinorUnits, 1200);
+  assert.equal(Object.isFrozen(found), true);
+  assert.equal(Object.isFrozen(found?.customizationGroups), true);
+  assert.equal(db.calls.length, 0);
+  assert.equal(db.transactionCalls.length, 4);
+  assert.match(db.transactionCalls[0].sql, /^SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY$/);
+  assert.match(db.transactionCalls[1].sql, /FROM menu_items/);
+  assert.match(db.transactionCalls[2].sql, /FROM customization_groups/);
+  assert.match(db.transactionCalls[3].sql, /FROM customization_options/);
+  assert.deepEqual(db.transactionCalls[1].values, ['tenant-a', 'outlet-a', 'item-a']);
+  assert.deepEqual(db.transactionCalls[2].values, ['tenant-a', 'outlet-a', ['item-a']]);
+  assert.deepEqual(db.transactionCalls[3].values, ['tenant-a', 'outlet-a', ['item-a']]);
+});
+
+test('findItemSnapshot returns null for a missing or foreign-scope item without reading customizations', async () => {
+  const db = new FakeDatabase();
+
+  const found = await repository(db).findItemSnapshot('tenant-a', 'outlet-b', 'item-a');
+
+  assert.equal(found, null);
+  assert.equal(db.calls.length, 0);
+  assert.equal(db.transactionCalls.length, 2);
+  assert.match(db.transactionCalls[0].sql, /^SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY$/);
+  assert.match(db.transactionCalls[1].sql, /tenant_id = \$1 AND outlet_id = \$2 AND item_id = \$3/);
+  assert.deepEqual(db.transactionCalls[1].values, ['tenant-a', 'outlet-b', 'item-a']);
+});
+
+test('findItemSnapshot propagates snapshot query failures and rolls back the transaction', async () => {
+  const db = new FakeDatabase();
+  db.queryHandler = (sql) => {
+    if (/FROM menu_items/.test(sql)) return result([itemRow as unknown as QueryResultRow]);
+    if (/FROM customization_groups/.test(sql)) throw new Error('simulated snapshot read failure');
+    return result([]);
+  };
+
+  await assert.rejects(
+    repository(db).findItemSnapshot('tenant-a', 'outlet-a', 'item-a'),
+    /simulated snapshot read failure/,
+  );
+  assert.equal(db.rolledBack, true);
+  assert.match(db.transactionCalls[0].sql, /^SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY$/);
+});

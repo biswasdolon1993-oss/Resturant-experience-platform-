@@ -196,9 +196,12 @@ test('PostgresOrderRepository live PostgreSQL integration', {
       assert.equal(first?.version, 2);
 
       const duplicateLineId = makeLine(fixture.scope, fixture.orderId, firstLine.lineId);
-      await assert.rejects(repository.addLine({
-        ...fixture.scope, orderId: fixture.orderId, expectedVersion: 2, line: duplicateLineId,
-      }));
+      await assert.rejects(
+        repository.addLine({
+          ...fixture.scope, orderId: fixture.orderId, expectedVersion: 2, line: duplicateLineId,
+        }),
+        (error: unknown) => (error as { code?: string }).code === '23505',
+      );
 
       const afterFailure = await repository.findOwn({
         ...fixture.scope, orderId: fixture.orderId,

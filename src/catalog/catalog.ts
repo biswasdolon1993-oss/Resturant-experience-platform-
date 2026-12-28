@@ -327,8 +327,7 @@ export class CatalogService {
         normalizedSelections.push(Object.freeze({ groupId: group.groupId, optionIds: Object.freeze([...chosen]) }));
       }
     }
-    if (byGroup.size !== item.customizationGroups.length &&
-        [...byGroup.keys()].some((groupId) => !item.customizationGroups.some((group) => group.groupId === groupId))) {
+    if ([...byGroup.keys()].some((groupId) => !item.customizationGroups.some((group) => group.groupId === groupId))) {
       throw new ApplicationError('VALIDATION_FAILED', 'Unknown customization group.');
     }
     const unitPrice = item.basePriceMinorUnits + adjustment;

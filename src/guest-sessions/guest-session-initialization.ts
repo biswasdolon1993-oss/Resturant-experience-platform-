@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { ApplicationError } from '../shared-kernel/errors.ts';
 import type { GuestServiceUnitSession, GuestSessionsRepository } from './guest-sessions.ts';
 import { createGuestSessionToken } from './guest-session-tokens.ts';
@@ -104,7 +104,7 @@ export class GuestSessionInitializationService {
         tenantId: credential.tenantId,
         outletId: credential.outletId,
         serviceUnitId: credential.serviceUnitId,
-        serviceUnitSessionId: crypto.randomUUID(),
+        serviceUnitSessionId: randomUUID(),
         openedAt,
       });
 

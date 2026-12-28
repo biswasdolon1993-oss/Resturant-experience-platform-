@@ -201,22 +201,30 @@ export class PostgresGuestQrCredentialsRepository {
       );
       if (unit.rows.length === 0) return null;
 
-      const current = await tx.query(
-        `SELECT credential_id FROM service_unit_qr_credentials
+      const current = await tx.query<{ credential_id: string; created_at: Date | string }>(
+        `SELECT credential_id, created_at FROM service_unit_qr_credentials
          WHERE tenant_id = $1 AND outlet_id = $2 AND service_unit_id = $3
            AND status = 'ACTIVE'
          FOR UPDATE`,
         [input.tenantId, input.outletId, input.serviceUnitId],
       );
-      if (current.rows.length === 0) return null;
+      const activeCredential = first(current.rows);
+      if (!activeCredential) return null;
+      if (input.revokedAt.getTime() < toDate(activeCredential.created_at, 'QR credential creation time').getTime()) {
+        throw new ApplicationError('VALIDATION_FAILED', 'QR credential revocation time precedes the active credential.');
+      }
 
-      await tx.query(
+      const revoked = await tx.query(
         `UPDATE service_unit_qr_credentials
          SET status = 'REVOKED', revoked_at = $4
          WHERE tenant_id = $1 AND outlet_id = $2 AND service_unit_id = $3
-           AND status = 'ACTIVE' AND $4 >= created_at`,
+           AND status = 'ACTIVE' AND $4 >= created_at
+         RETURNING credential_id`,
         [input.tenantId, input.outletId, input.serviceUnitId, input.revokedAt],
       );
+      if (revoked.rows.length !== 1) {
+        throw new ApplicationError('CONFLICT_STATE', 'The active QR credential changed during rotation.');
+      }
 
       const inserted = await tx.query<CredentialRow>(
         `INSERT INTO service_unit_qr_credentials

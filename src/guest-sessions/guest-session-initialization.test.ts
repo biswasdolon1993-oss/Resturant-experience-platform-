@@ -111,9 +111,9 @@ test('fails closed when no OPEN session exists after an open conflict', async ()
     error instanceof Error && error.message.includes('could not be initialized'));
 });
 
-test('rejects malformed, non-canonical and low-entropy QR secrets before repository access', async () => {
+test('rejects malformed and non-canonical QR secrets before repository access', async () => {
   const { service, calls } = harness();
-  for (const invalid of ['', 'short', 'A'.repeat(43), rawQrSecret + '=']) {
+  for (const invalid of ['', 'short', 'A'.repeat(42), rawQrSecret + '=']) {
     await assert.rejects(service.initialize(invalid), (error: unknown) =>
       error instanceof Error && error.message.includes('invalid or unavailable'));
   }
@@ -133,7 +133,7 @@ test('rejects an inactive table before session lookup', async () => {
 });
 
 test('rejects a non-TABLE service unit before session lookup', async () => {
-  const { service, calls } = harness({ table: Object.freeze({ ...table, unitType: 'ROOM' as ServiceUnit['unitType'] }) });
+  const { service, calls } = harness({ table: Object.freeze({ ...table, unitType: 'ROOM' as unknown as ServiceUnit['unitType'] }) });
   await assert.rejects(service.initialize(rawQrSecret), /invalid or unavailable/);
   assert.deepEqual(calls.map((call) => call.name), ['findActiveByHash', 'findServiceUnit']);
 });

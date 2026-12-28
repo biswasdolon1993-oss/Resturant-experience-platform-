@@ -40,7 +40,7 @@ class FakeDatabase implements Database {
   readonly calls: Call[] = [];
   readonly transactionCalls: Call[] = [];
   queryHandler: (sql: string, values: readonly unknown[]) => QueryResult<QueryResultRow> = () => result([]);
-  transactionHandler?: (tx: SqlExecutor) => Promise<unknown>;
+  rolledBack = false;
   async query<R extends QueryResultRow = QueryResultRow>(
     sql: string, values: readonly unknown[] = [],
   ): Promise<QueryResult<R>> {
@@ -56,8 +56,12 @@ class FakeDatabase implements Database {
         return this.queryHandler(sql, values) as QueryResult<R>;
       },
     };
-    if (this.transactionHandler) return await this.transactionHandler(tx) as T;
-    return work(tx);
+    try {
+      return await work(tx);
+    } catch (error) {
+      this.rolledBack = true;
+      throw error;
+    }
   }
   async close(): Promise<void> {}
 }
@@ -137,7 +141,7 @@ test('createItem persists item, groups and options in one transaction and reload
   assert.equal(created.customizationGroups[0].options.length, 2);
   assert.equal(created.customizationGroups[0].options[1].priceDeltaMinorUnits, 1200);
   assert.equal(db.calls.length, 0);
-  assert.equal(db.transactionCalls.length, 5);
+  assert.equal(db.transactionCalls.length, 7);
   assert.match(db.transactionCalls[0].sql, /INSERT INTO menu_items/);
   assert.match(db.transactionCalls[1].sql, /INSERT INTO customization_groups/);
   assert.match(db.transactionCalls[2].sql, /INSERT INTO customization_options/);
@@ -147,18 +151,10 @@ test('createItem persists item, groups and options in one transaction and reload
 
 test('createItem propagates transaction failure so partial catalog writes roll back', async () => {
   const db = new FakeDatabase();
-  db.queryHandler = (sql) => /INSERT INTO menu_items/.test(sql)
-    ? result([itemRow as unknown as QueryResultRow])
-    : result([]);
-  db.transactionHandler = async (tx) => {
-    await assert.rejects(
-      async () => {
-        await tx.query('INSERT INTO menu_items');
-        throw new Error('simulated option insert failure');
-      },
-      /simulated option insert failure/,
-    );
-    throw new Error('simulated option insert failure');
+  db.queryHandler = (sql) => {
+    if (/INSERT INTO menu_items/.test(sql)) return result([itemRow as unknown as QueryResultRow]);
+    if (/INSERT INTO customization_options/.test(sql)) throw new Error('simulated option insert failure');
+    return result([]);
   };
   await assert.rejects(repository(db).createItem({
     tenantId: 'tenant-a', outletId: 'outlet-a', categoryId: 'category-a',

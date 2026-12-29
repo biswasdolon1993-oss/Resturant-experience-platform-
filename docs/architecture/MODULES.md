@@ -452,8 +452,10 @@ SUBMITTED ──► IN_PREPARATION ──► READY ──► SERVED
 ### 6.8 Dashboards
 
 - Dashboards query read interfaces only. They never write.
-- Data shown is tenant-scoped and permission-scoped. A kitchen view does not show revenue.
-- Stale data is labeled with the time it was computed.
+- Data shown is tenant-scoped and permission-scoped. A kitchen view does not show financial or manager-only data.
+- The manager overview read contract returns a capture time, configured table count, active guest-session count, submitted-order count and line-state counts, unresolved assistance counts, and active waiter-task counts. The order count and line-state counts are cumulative across submitted orders; they are not a paid-revenue measure.
+- The manager read repository composes separate floor, tables, ordering, assistance and waiter-task read ports in one `REPEATABLE READ READ ONLY` transaction. No dashboard component writes operational state or queries another module's tables directly.
+- Active guest sessions are not physical occupancy. No metric in this contract claims that guests are seated. Stale data is labeled with the time it was captured.
 
 ### 6.9 Live floor map
 

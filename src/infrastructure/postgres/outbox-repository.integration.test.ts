@@ -215,10 +215,11 @@ test('PostgresOutboxRepository live PostgreSQL integration', {
       t.after(() => cleanupScope(scope));
       const event = await append(scope);
       const claimTime = new Date(Date.now() + 1_000);
-      const firstClaim = await repository.claimDue({
-        limit: 1, leaseDurationMs: 60_000, now: claimTime,
+      const firstClaims = await repository.claimDue({
+        limit: 1_000, leaseDurationMs: 60_000, now: claimTime,
       });
-      assert.equal(firstClaim[0]?.eventId, event.eventId);
+      const firstClaim = firstClaims.find((claimed) => claimed.eventId === event.eventId);
+      assert.ok(firstClaim, 'the test event should be claimed regardless of unrelated eligible events');
 
       const firstFailureAt = new Date(claimTime.getTime() + 1_000);
       const retryAt = new Date(firstFailureAt.getTime() + 5_000);
@@ -231,14 +232,15 @@ test('PostgresOutboxRepository live PostgreSQL integration', {
       }), true);
 
       const beforeRetry = await repository.claimDue({
-        limit: 1, leaseDurationMs: 60_000, now: new Date(retryAt.getTime() - 1),
+        limit: 1_000, leaseDurationMs: 60_000, now: new Date(retryAt.getTime() - 1),
       });
-      assert.equal(beforeRetry.length, 0);
+      assert.equal(beforeRetry.some((claimed) => claimed.eventId === event.eventId), false);
 
-      const retryClaim = await repository.claimDue({
-        limit: 1, leaseDurationMs: 60_000, now: new Date(retryAt.getTime() + 1),
+      const retryClaims = await repository.claimDue({
+        limit: 1_000, leaseDurationMs: 60_000, now: new Date(retryAt.getTime() + 1),
       });
-      assert.equal(retryClaim[0]?.eventId, event.eventId);
+      const retryClaim = retryClaims.find((claimed) => claimed.eventId === event.eventId);
+      assert.ok(retryClaim, 'the retry event should be claimed when its retry time is due');
       const terminalFailureAt = new Date(retryAt.getTime() + 2_000);
       assert.equal(await repository.recordFailure({
         eventId: event.eventId,
@@ -261,11 +263,12 @@ test('PostgresOutboxRepository live PostgreSQL integration', {
         requestedAt,
       }), true);
 
-      const redeliveryClaim = await repository.claimDue({
-        limit: 1, leaseDurationMs: 60_000, now: new Date(requestedAt.getTime() + 1),
+      const redeliveryClaims = await repository.claimDue({
+        limit: 1_000, leaseDurationMs: 60_000, now: new Date(requestedAt.getTime() + 1),
       });
-      assert.equal(redeliveryClaim[0]?.eventId, event.eventId);
-      assert.equal(redeliveryClaim[0]?.status, 'PENDING_REDELIVERY');
+      const redeliveryClaim = redeliveryClaims.find((claimed) => claimed.eventId === event.eventId);
+      assert.ok(redeliveryClaim, 'the manually redelivered event should be claimable');
+      assert.equal(redeliveryClaim.status, 'PENDING_REDELIVERY');
     });
   } finally {
     try {

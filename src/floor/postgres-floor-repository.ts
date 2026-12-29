@@ -12,6 +12,7 @@ interface TableRow extends QueryResultRow {
  service_unit_id:string; area_id:string; x:number; y:number; width:number; height:number;
  rotation_degrees:number; sort_order:number;
 }
+interface AssignmentRow extends QueryResultRow {section_id:string;waiter_account_id:string;}
 const int=(v:unknown,field:string):number=>{
  const n=typeof v==='number'?v:typeof v==='string'&&/^\d+$/.test(v)?Number(v):NaN;
  if(!Number.isSafeInteger(n)||n<0)throw new ApplicationError('INTERNAL','Invalid floor '+field+'.');
@@ -69,10 +70,17 @@ export class PostgresFloorRepository implements FloorRepository {
       AND ($3::uuid[] IS NULL OR a.section_id=ANY($3::uuid[]))
     ORDER BY p.sort_order,p.service_unit_id`,
    [input.tenantId,input.outletId,input.sectionIds===null?null:[...input.sectionIds]]);
+  const assignments=await this.database.query<AssignmentRow>(
+   `SELECT section_id,waiter_account_id FROM floor_section_waiter_assignments
+    WHERE tenant_id=$1 AND outlet_id=$2 AND active=TRUE
+      AND ($3::uuid[] IS NULL OR section_id=ANY($3::uuid[]))
+    ORDER BY section_id,waiter_account_id`,
+   [input.tenantId,input.outletId,input.sectionIds===null?null:[...input.sectionIds]]);
   return Object.freeze({
    layoutVersion:layoutVersion(version.rows[0]),assignmentVersion:assignmentVersion(version.rows[0]),
    sections:Object.freeze(sections.rows.map(mapSection)),areas:Object.freeze(areas.rows.map(mapArea)),
    tables:Object.freeze(tables.rows.map(mapTable)),
+   assignments:Object.freeze(assignments.rows.map(r=>Object.freeze({sectionId:r.section_id,waiterAccountId:r.waiter_account_id}))),
   });
  }
  async getAssignedSectionIds(input:{tenantId:string;outletId:string;waiterAccountId:string}):Promise<readonly string[]>{
@@ -207,14 +215,16 @@ export class PostgresFloorRepository implements FloorRepository {
   });
  }
  private async readLayoutWithExecutor(tx:SqlExecutor,tenantId:string,outletId:string,sectionIds:readonly string[]|null):Promise<FloorLayout>{
-  const [v,s,a,t]=await Promise.all([
+  const [v,s,a,t,assignments]=await Promise.all([
    tx.query<VersionRow>(`SELECT layout_version,assignment_version FROM floor_outlet_versions WHERE tenant_id=$1 AND outlet_id=$2`,[tenantId,outletId]),
    tx.query<SectionRow>(`SELECT section_id,name,sort_order,active FROM floor_sections WHERE tenant_id=$1 AND outlet_id=$2 AND ($3::uuid[] IS NULL OR section_id=ANY($3::uuid[])) ORDER BY sort_order,section_id`,[tenantId,outletId,sectionIds===null?null:[...sectionIds]]),
    tx.query<AreaRow>(`SELECT area_id,section_id,name,level_name,sort_order,active FROM floor_areas WHERE tenant_id=$1 AND outlet_id=$2 AND ($3::uuid[] IS NULL OR section_id=ANY($3::uuid[])) ORDER BY sort_order,area_id`,[tenantId,outletId,sectionIds===null?null:[...sectionIds]]),
-   tx.query<TableRow>(`SELECT p.service_unit_id,p.area_id,p.x,p.y,p.width,p.height,p.rotation_degrees,p.sort_order FROM floor_table_positions p JOIN floor_areas a ON a.tenant_id=p.tenant_id AND a.outlet_id=p.outlet_id AND a.area_id=p.area_id JOIN service_units u ON u.tenant_id=p.tenant_id AND u.outlet_id=p.outlet_id AND u.service_unit_id=p.service_unit_id AND u.status='ACTIVE' WHERE p.tenant_id=$1 AND p.outlet_id=$2 AND ($3::uuid[] IS NULL OR a.section_id=ANY($3::uuid[])) ORDER BY p.sort_order,p.service_unit_id`,[tenantId,outletId,sectionIds===null?null:[...sectionIds]])
+   tx.query<TableRow>(`SELECT p.service_unit_id,p.area_id,p.x,p.y,p.width,p.height,p.rotation_degrees,p.sort_order FROM floor_table_positions p JOIN floor_areas a ON a.tenant_id=p.tenant_id AND a.outlet_id=p.outlet_id AND a.area_id=p.area_id JOIN service_units u ON u.tenant_id=p.tenant_id AND u.outlet_id=p.outlet_id AND u.service_unit_id=p.service_unit_id AND u.status='ACTIVE' WHERE p.tenant_id=$1 AND p.outlet_id=$2 AND ($3::uuid[] IS NULL OR a.section_id=ANY($3::uuid[])) ORDER BY p.sort_order,p.service_unit_id`,[tenantId,outletId,sectionIds===null?null:[...sectionIds]]),
+   tx.query<AssignmentRow>(`SELECT section_id,waiter_account_id FROM floor_section_waiter_assignments WHERE tenant_id=$1 AND outlet_id=$2 AND active=TRUE AND ($3::uuid[] IS NULL OR section_id=ANY($3::uuid[])) ORDER BY section_id,waiter_account_id`,[tenantId,outletId,sectionIds===null?null:[...sectionIds]])
   ]);
   return Object.freeze({layoutVersion:layoutVersion(v.rows[0]),assignmentVersion:assignmentVersion(v.rows[0]),
-   sections:Object.freeze(s.rows.map(mapSection)),areas:Object.freeze(a.rows.map(mapArea)),tables:Object.freeze(t.rows.map(mapTable))});
+   sections:Object.freeze(s.rows.map(mapSection)),areas:Object.freeze(a.rows.map(mapArea)),tables:Object.freeze(t.rows.map(mapTable)),
+   assignments:Object.freeze(assignments.rows.map(r=>Object.freeze({sectionId:r.section_id,waiterAccountId:r.waiter_account_id}))) });
  }
  async replaceSectionWaiters(input:{
   tenantId:string;outletId:string;sectionId:string;actorAccountId:string;

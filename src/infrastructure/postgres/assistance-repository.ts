@@ -124,6 +124,19 @@ export class PostgresAssistanceRepository implements AssistanceRepository {
     return result.rows[0] ? map(result.rows[0]) : null;
   }
 
+  async listOpen(input: {
+    tenantId: string; outletId: string; serviceUnitIds: readonly string[];
+  }): Promise<readonly AssistanceRequest[]> {
+    const result = await this.database.query<Row>(
+      `SELECT ${COLUMNS} FROM assistance_requests
+       WHERE tenant_id=$1 AND outlet_id=$2 AND service_unit_id=ANY($3::uuid[])
+         AND status IN ('OPEN','ACKNOWLEDGED')
+       ORDER BY created_at ASC,request_id ASC`,
+      [input.tenantId,input.outletId,[...input.serviceUnitIds]],
+    );
+    return Object.freeze(result.rows.map(map));
+  }
+
   async transition(input: {
     tenantId: string; outletId: string; requestId: string;
     expectedStatus: 'OPEN' | 'ACKNOWLEDGED'; nextStatus: 'ACKNOWLEDGED' | 'RESOLVED';

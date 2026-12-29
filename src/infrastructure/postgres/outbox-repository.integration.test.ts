@@ -13,8 +13,8 @@ test('PostgresOutboxRepository live PostgreSQL integration', {
     : false,
 }, async (t) => {
   const databaseUrl = new URL(connectionString!);
-  const databaseName = databaseUrl.pathname.replace(/^\\/+/, '');
-  const hostname = databaseUrl.hostname.replace(/^\\[|\\]$/g, '').toLowerCase();
+  const databaseName = databaseUrl.pathname.replace(/^\/+/, '');
+  const hostname = databaseUrl.hostname.replace(/^\[|\]$/g, '').toLowerCase();
   const isLoopbackHost = hostname === 'localhost'
     || (isIP(hostname) === 4 && Number(hostname.split('.')[0]) === 127)
     || (isIP(hostname) === 6 && hostname === '::1');

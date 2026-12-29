@@ -20,7 +20,7 @@ function context(role:'waiter'|'manager'|'owner', permissions:StaffContext['perm
 const empty:FloorLayout={layoutVersion:1,assignmentVersion:1,sections:[],areas:[],tables:[],assignments:[]};
 function fake(overrides:Partial<FloorRepository>={}):FloorRepository {
  return {
-  readLayout:async()=>empty,saveLayout:async()=>empty,getAssignedSectionIds:async()=>[ids.section],
+  readLayout:async()=>empty,readAssignedLayout:async()=>empty,saveLayout:async()=>empty,
   replaceSectionWaiters:async()=>2,canAccessServiceUnit:async()=>true,canAccessServiceUnitInTransaction:async()=>true,...overrides,
  };
 }
@@ -30,11 +30,11 @@ test('manager reads complete outlet floor layout',async()=>{
  await service.getLayout(context('manager',['floor:read:all']));
  assert.equal(scope,null);
 });
-test('waiter reads only assigned sections',async()=>{
- let scope:readonly string[]|null|undefined;
- const service=new FloorService(fake({readLayout:async(input)=>{scope=input.sectionIds;return empty;}}));
+test('waiter layout reads use the verified waiter assignment scope',async()=>{
+ let scope:unknown;
+ const service=new FloorService(fake({readAssignedLayout:async(input)=>{scope=input;return empty;}}));
  await service.getLayout(context('waiter',['floor:read:assigned']));
- assert.deepEqual(scope,[ids.section]);
+ assert.deepEqual(scope,{tenantId:ids.tenant,outletId:ids.outlet,waiterAccountId:ids.waiter});
 });
 test('waiter cannot request manager-wide layout',async()=>{
  const service=new FloorService(fake());

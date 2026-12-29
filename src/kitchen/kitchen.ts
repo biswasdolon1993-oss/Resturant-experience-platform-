@@ -73,11 +73,13 @@ function timestamp(value: unknown, field: string): string {
 }
 
 function snapshotCopy(value: OrderSubmittedItemSnapshot): OrderSubmittedItemSnapshot {
-  if (typeof value !== 'object' || value === null || !Array.isArray(value.customizations)) {
+  if (typeof value !== 'object' || value === null || !Array.isArray(value.customizations)
+    || value.customizations.length > 30) {
     throw new ApplicationError('VALIDATION_FAILED', 'Kitchen item snapshot is invalid.');
   }
   const customizations = value.customizations.map((group) => {
-    if (!Array.isArray(group.optionIds) || !Array.isArray(group.optionNames)
+    if (typeof group !== 'object' || group === null
+      || !Array.isArray(group.optionIds) || !Array.isArray(group.optionNames)
       || group.optionIds.length !== group.optionNames.length) {
       throw new ApplicationError('VALIDATION_FAILED', 'Kitchen customization snapshot is invalid.');
     }
@@ -115,6 +117,13 @@ function copyItem(item: KitchenTicketItem): KitchenTicketItem {
     || typeof item.customerInstructions !== 'string' || item.customerInstructions.length > 1000) {
     throw new ApplicationError('VALIDATION_FAILED', 'Kitchen ticket item values are invalid.');
   }
+  const snapshot = snapshotCopy(item.snapshot);
+  const customizationAdjustment = snapshot.customizations.reduce(
+    (sum, group) => sum + group.priceDeltaMinorUnits, 0);
+  if (!Number.isSafeInteger(customizationAdjustment)
+    || snapshot.basePriceMinorUnits + customizationAdjustment !== item.unitPriceMinorUnits) {
+    throw new ApplicationError('VALIDATION_FAILED', 'Kitchen item price does not match its immutable snapshot.');
+  }
   return Object.freeze({
     ticketItemId: requiredText(item.ticketItemId, 'Ticket item ID', 64),
     lineId: requiredText(item.lineId, 'Order line ID', 64),
@@ -122,7 +131,7 @@ function copyItem(item: KitchenTicketItem): KitchenTicketItem {
     unitPriceMinorUnits: item.unitPriceMinorUnits,
     lineTotalMinorUnits: item.lineTotalMinorUnits,
     customerInstructions: item.customerInstructions.trim(),
-    snapshot: snapshotCopy(item.snapshot),
+    snapshot,
   });
 }
 

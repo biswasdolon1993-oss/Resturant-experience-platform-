@@ -146,7 +146,7 @@ test('PostgresOutboxRepository live PostgreSQL integration', {
       const deliveredAt = new Date(claimTime.getTime() + 2_000);
       assert.equal(await repository.markDelivered({
         eventId: first.eventId,
-        claimToken: firstClaim[0]!.claimToken!,
+        claimToken: firstAggregateClaim[0]!.claimToken!,
         deliveredAt,
       }), true);
 

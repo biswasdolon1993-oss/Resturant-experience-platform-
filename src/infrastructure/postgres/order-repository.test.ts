@@ -12,7 +12,7 @@ const scope: OrderScope = {
 };
 const createdAt = new Date('2026-12-01T10:00:00.000Z');
 const snapshot = {
-  itemId: 'item-a', itemName: 'Paneer bowl', itemDescription: 'House bowl',
+  itemId: 'item-a', stationId: 'station-hot', itemName: 'Paneer bowl', itemDescription: 'House bowl',
   basePriceMinorUnits: 18000,
   customizations: [{
     groupId: 'portion', groupName: 'Portion', optionIds: ['full'],

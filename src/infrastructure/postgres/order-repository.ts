@@ -1,5 +1,7 @@
 import type { QueryResultRow } from 'pg';
 import type { Database, SqlExecutor } from './database.ts';
+import { createOrderSubmittedEvent } from '../../ordering/order-submitted-event.ts';
+import { PostgresOutboxRepository } from './outbox-repository.ts';
 import { ApplicationError } from '../../shared-kernel/errors.ts';
 import type {
   CustomerOrder, OrderCustomizationSnapshot, OrderLine, OrderLineSnapshot,
@@ -344,7 +346,41 @@ export class PostgresOrderRepository implements OrderRepository {
          ORDER BY created_at ASC, line_id ASC`,
         [input.tenantId, input.outletId, input.orderId],
       );
-      return mapOrder(updated.rows[0], lines.rows);
+      const submittedOrder = mapOrder(updated.rows[0], lines.rows);
+      const event = createOrderSubmittedEvent({
+        schemaVersion: 1,
+        orderId: submittedOrder.orderId,
+        serviceUnitId: submittedOrder.serviceUnitId,
+        serviceUnitSessionId: submittedOrder.serviceUnitSessionId,
+        submittedAt: submittedAt.toISOString(),
+        customerInstructions: submittedOrder.customerInstructions,
+        lines: submittedOrder.lines.map((line) => ({
+          lineId: line.lineId,
+          stationId: line.snapshot.stationId,
+          quantity: line.quantity,
+          unitPriceMinorUnits: line.unitPriceMinorUnits,
+          lineTotalMinorUnits: line.lineTotalMinorUnits,
+          customerInstructions: line.customerInstructions,
+          snapshot: {
+            itemId: line.snapshot.itemId,
+            itemName: line.snapshot.itemName,
+            itemDescription: line.snapshot.itemDescription,
+            basePriceMinorUnits: line.snapshot.basePriceMinorUnits,
+            customizations: line.snapshot.customizations,
+          },
+        })),
+      });
+      await new PostgresOutboxRepository(this.database).append(tx, {
+        tenantId: submittedOrder.tenantId,
+        outletId: submittedOrder.outletId,
+        aggregateType: 'ORDER',
+        aggregateId: submittedOrder.orderId,
+        aggregateSequence: 1,
+        eventType: 'OrderSubmitted',
+        payload: event as unknown as Record<string, unknown>,
+        createdAt: submittedAt,
+      });
+      return submittedOrder;
     });
   }
 

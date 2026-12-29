@@ -119,7 +119,7 @@ function validateLayout(sections: readonly FloorSection[], areas: readonly Floor
   }
   const areaIds = new Set<string>();
   const areaById = new Map<string, FloorArea>();
-  const sectionById = new Map(sections.map(section => [section.sectionId, section]));
+  const sectionById = new Map(sections.map(section => [identifier(section.sectionId, 'Section ID'), section]));
   for (const area of areas) {
     const id = identifier(area?.areaId, 'Area ID');
     if (areaIds.has(id)) throw new ApplicationError('VALIDATION_FAILED', 'Duplicate floor area.');
@@ -144,7 +144,7 @@ function validateLayout(sections: readonly FloorSection[], areas: readonly Floor
     tableIds.add(id);
     const areaId = identifier(table.areaId, 'Table area ID');
     const area = areaById.get(areaId);
-    if (!areaIds.has(areaId) || !area?.active || !sectionById.get(area.sectionId)?.active) {
+    if (!areaIds.has(areaId) || !area?.active || !sectionById.get(identifier(area.sectionId, 'Area section ID'))?.active) {
       throw new ApplicationError('VALIDATION_FAILED', 'Every positioned table must reference an active area in an active section.');
     }
     if (![table.x, table.y].every((v) => Number.isSafeInteger(v) && v >= 0 && v <= 10000)

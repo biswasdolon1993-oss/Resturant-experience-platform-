@@ -332,3 +332,40 @@ a {
     animation: none;
   }
 }
+
+
+/* Stage 1.18 · Architectural command shell */
+.control-room-layout{display:grid;grid-template-columns:224px minmax(0,1fr);min-height:100vh;background:radial-gradient(ellipse at 72% -12%,rgba(229,185,111,.075),transparent 36%),var(--color-canvas)}
+.command-rail{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:25px 15px 18px;border-right:1px solid var(--color-border);background:rgba(12,14,21,.82);backdrop-filter:blur(18px)}
+.rail-brand{display:flex;align-items:center;gap:11px;padding:2px 8px 30px;text-decoration:none}
+.rail-brand>span:last-child{display:flex;flex-direction:column;gap:3px}
+.rail-brand strong{font-family:Georgia,serif;font-size:17px;font-weight:500;letter-spacing:.14em;color:var(--color-champagne)}
+.rail-brand small{font-size:7px;letter-spacing:.2em;color:#8b92a0}
+.rail-caption{margin:0 9px 10px;color:#626b7a;font-size:8px;font-weight:800;letter-spacing:.2em}
+.rail-navigation{display:grid;gap:6px}
+.rail-link{position:relative;display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:9px 10px;border:1px solid transparent;border-radius:10px;background:transparent;color:#8d95a4;text-align:left;cursor:pointer;transition:background 180ms ease,border-color 180ms ease,color 180ms ease}
+.rail-link:hover{background:rgba(255,255,255,.035);color:#e7e4dc}
+.rail-link-active{border-color:rgba(229,185,111,.19);background:linear-gradient(100deg,rgba(229,185,111,.12),rgba(229,185,111,.025));color:var(--color-champagne)}
+.rail-link-icon{width:28px;flex:0 0 28px;text-align:center;font-size:19px}
+.rail-link>span:nth-child(2){display:flex;flex-direction:column;gap:4px;min-width:0}
+.rail-link b{font-size:9px;letter-spacing:.12em}
+.rail-link small{color:#737c8b;font-size:9px}
+.rail-link-active small{color:#b6a27e}
+.rail-active-mark{position:absolute;right:-1px;top:15px;bottom:15px;width:2px;border-radius:3px;background:var(--color-champagne);box-shadow:0 0 12px rgba(229,185,111,.35)}
+.rail-bottom{display:flex;align-items:center;gap:8px;margin-top:auto;padding:14px 9px 3px;border-top:1px solid var(--color-border);color:#6e7786;font-size:7px;font-weight:750;letter-spacing:.14em}
+.rail-status-dot{width:6px;height:6px;border-radius:50%;background:var(--color-status-warning)}
+.control-room-layout>.command-shell{width:100%;max-width:1600px;min-width:0;padding:0 42px 110px}
+.control-room-layout .topbar{height:76px}
+.control-room-layout .brand-lockup{opacity:.82}
+.control-room-layout .welcome-row{padding-top:46px}
+.control-room-layout .welcome-row h1{font-size:clamp(42px,4vw,62px)}
+.control-room-layout .metric-grid{gap:12px}
+.control-room-layout .metric-card{position:relative;min-height:136px;padding:21px 20px;background:linear-gradient(145deg,rgba(25,28,40,.76),rgba(13,15,22,.92));}
+.control-room-layout .metric-card:before{position:absolute;top:0;left:20px;width:28px;height:1px;background:rgba(229,185,111,.55);content:""}
+.control-room-layout .workspace-panel{margin-top:20px;border-radius:14px;background:linear-gradient(145deg,rgba(20,23,33,.88),rgba(12,14,21,.96))}
+.control-room-layout .panel-heading{align-items:center}
+.control-room-layout .panel-heading h2{font-size:28px}
+.control-room-layout .action-dock{display:none}
+@media(max-width:900px){.control-room-layout{grid-template-columns:76px minmax(0,1fr)}.command-rail{padding:20px 9px 15px}.rail-brand{justify-content:center;padding:0 0 28px}.rail-brand>span:last-child,.rail-caption,.rail-link>span:nth-child(2),.rail-bottom span:last-child{display:none}.rail-link{justify-content:center;padding:8px 4px}.rail-link-icon{width:auto;flex-basis:auto}.rail-active-mark{right:-9px}.control-room-layout>.command-shell{padding-right:22px;padding-left:22px}}
+@media(max-width:600px){.control-room-layout{display:block}.command-rail{display:none}.control-room-layout>.command-shell{padding:0 16px 7rem}.control-room-layout .topbar{height:70px}.control-room-layout .welcome-row{padding:25px 0 15px}.control-room-layout .welcome-row h1{font-size:clamp(34px,10vw,40px)}.control-room-layout .action-dock{display:grid}}
+@media(prefers-reduced-motion:reduce){.rail-link{transition:none}}

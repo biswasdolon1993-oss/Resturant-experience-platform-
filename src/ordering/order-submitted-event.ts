@@ -62,6 +62,13 @@ function positiveInteger(value: unknown, field: string, maximum: number): number
   return value as number;
 }
 
+function optionalDescription(value: unknown): string {
+  if (typeof value !== 'string' || value.length > 2000) {
+    throw new ApplicationError('VALIDATION_FAILED', 'Item description is invalid.');
+  }
+  return value.trim();
+}
+
 function instructions(value: unknown, field: string): string {
   if (typeof value !== 'string' || value.length > 1000) {
     throw new ApplicationError('VALIDATION_FAILED', field + ' is invalid.');
@@ -91,13 +98,13 @@ function mapCustomization(value: unknown): OrderSubmittedCustomizationSnapshot {
     || !raw.optionNames.every((entry) => typeof entry === 'string' && entry.trim().length > 0)) {
     throw new ApplicationError('VALIDATION_FAILED', 'Customization options are invalid.');
   }
-  const optionIds = raw.optionIds.map((entry) => requiredText(entry, 'Customization option ID', 64));
+  const optionIds = raw.optionIds.map((entry) => requiredText(entry, 'Customization option ID', 120));
   const optionNames = raw.optionNames.map((entry) => requiredText(entry, 'Customization option name', 120));
   if (new Set(optionIds).size !== optionIds.length) {
     throw new ApplicationError('VALIDATION_FAILED', 'Customization option IDs must be unique.');
   }
   return Object.freeze({
-    groupId: requiredText(raw.groupId, 'Customization group ID', 64),
+    groupId: requiredText(raw.groupId, 'Customization group ID', 120),
     groupName: requiredText(raw.groupName, 'Customization group name', 120),
     optionIds: Object.freeze(optionIds),
     optionNames: Object.freeze(optionNames),
@@ -129,7 +136,7 @@ function mapSnapshot(value: unknown): OrderSubmittedItemSnapshot {
   return Object.freeze({
     itemId: requiredText(raw.itemId, 'Item ID', 64),
     itemName: requiredText(raw.itemName, 'Item name', 120),
-    itemDescription: requiredText(raw.itemDescription, 'Item description', 2000),
+    itemDescription: optionalDescription(raw.itemDescription),
     basePriceMinorUnits,
     customizations: Object.freeze(customizations),
   });

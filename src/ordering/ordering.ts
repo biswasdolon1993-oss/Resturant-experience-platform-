@@ -15,6 +15,7 @@ export interface OrderCustomizationSnapshot {
 }
 export interface OrderLineSnapshot {
   readonly itemId: string;
+  readonly stationId: string;
   readonly itemName: string;
   readonly itemDescription: string;
   readonly basePriceMinorUnits: number;
@@ -137,7 +138,7 @@ function snapshotItem(item: MenuItem, selected: readonly SelectedCustomization[]
     });
   });
   return Object.freeze({
-    itemId: item.itemId, itemName: item.name, itemDescription: item.description,
+    itemId: item.itemId, stationId: item.stationId, itemName: item.name, itemDescription: item.description,
     basePriceMinorUnits: item.basePriceMinorUnits,
     customizations: Object.freeze(customizations),
   });

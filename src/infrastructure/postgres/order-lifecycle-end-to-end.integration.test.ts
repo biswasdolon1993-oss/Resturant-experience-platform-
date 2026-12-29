@@ -307,19 +307,19 @@ test('PostgreSQL order lifecycle: kitchen events through waiter-confirmed servin
     });
 
     await assert.rejects(
-      database.query(
+      database.transaction((tx) => tx.query(
         `UPDATE order_line_serving_audit SET actor_role = 'manager'
          WHERE tenant_id = $1 AND outlet_id = $2 AND order_id = $3 AND line_id = $4`,
         [tenantId, outletId, orderId, lineId],
-      ),
+      )),
       (error: unknown) => (error as { code?: string }).code === '55000',
     );
     await assert.rejects(
-      database.query(
+      database.transaction((tx) => tx.query(
         `DELETE FROM order_line_serving_audit
          WHERE tenant_id = $1 AND outlet_id = $2 AND order_id = $3 AND line_id = $4`,
         [tenantId, outletId, orderId, lineId],
-      ),
+      )),
       (error: unknown) => (error as { code?: string }).code === '55000',
     );
     await assert.rejects(

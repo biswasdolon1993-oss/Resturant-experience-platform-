@@ -46,7 +46,25 @@ export default function HomePage() {
   const [period, setPeriod] = useState('DAY');
 
   return (
-    <main className="command-shell">
+    <div className="control-room-layout">
+      <aside className="command-rail" aria-label="Primary command navigation">
+        <a className="rail-brand" href="#" aria-label="Restaurant Intelligence home">
+          <span className="brand-mark" aria-hidden="true">R</span>
+          <span><strong>RI</strong><small>CONTROL</small></span>
+        </a>
+        <p className="rail-caption">COMMAND</p>
+        <nav className="rail-navigation" aria-label="Manager workspaces">
+          {navigation.map(item => (
+            <button key={item.id} className={active === item.id ? 'rail-link rail-link-active' : 'rail-link'} onClick={() => setActive(item.id)} aria-current={active === item.id ? 'page' : undefined}>
+              <span className="rail-link-icon">{item.icon}</span>
+              <span><b>{item.id}</b><small>{item.subtitle}</small></span>
+              {active === item.id && <i className="rail-active-mark" />}
+            </button>
+          ))}
+        </nav>
+        <div className="rail-bottom"><span className="rail-status-dot" /><span>WORKSPACE PREVIEW</span></div>
+      </aside>
+      <main className="command-shell">
       <header className="topbar">
         <a className="brand-lockup" href="#" aria-label="Restaurant Intelligence home">
           <span className="brand-mark" aria-hidden="true">R</span>
@@ -117,6 +135,7 @@ export default function HomePage() {
         {navigation.map(item => <button key={item.id} className={active === item.id ? 'dock-item dock-active transition-all duration-200 ease-out active:scale-[0.95] active:bg-[#E5B96F]/10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#E5B96F]/50' : 'dock-item transition-all duration-200 ease-out active:scale-[0.95] active:bg-[#E5B96F]/10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#E5B96F]/50'} onClick={() => { setActive(item.id); if (window.matchMedia('(max-width: 600px)').matches) document.getElementById('workspace')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} aria-current={active === item.id ? 'page' : undefined}><span className="dock-icon">{item.icon}</span><span className="dock-label">{item.id}</span><span className="dock-subtitle">{item.subtitle}</span></button>)}
       </nav>
       <footer className="page-footer"><span>HOSPITALITY OPERATIONS PLATFORM</span><span>FOUNDATION PREVIEW <i /> LIVE SERVICES NOT YET CONNECTED</span></footer>
-    </main>
+      </main>
+    </div>
   );
 }

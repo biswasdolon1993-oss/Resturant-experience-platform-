@@ -30,6 +30,10 @@ export class OrderingTicketStatusConsumer {
     if (payload.ticketId !== event.aggregateId) {
       throw new ApplicationError('VALIDATION_FAILED', 'Ticket status payload does not match its aggregate.');
     }
+    const expectedSequence = payload.status === 'IN_PREPARATION' ? 1 : 2;
+    if (event.aggregateSequence !== expectedSequence) {
+      throw new ApplicationError('VALIDATION_FAILED', 'Ticket status does not match its aggregate sequence.');
+    }
     const previousStatus = payload.status === 'IN_PREPARATION' ? 'SUBMITTED' : 'IN_PREPARATION';
 
     return this.consumerEvents.process({

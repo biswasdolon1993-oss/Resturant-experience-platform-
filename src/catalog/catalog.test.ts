@@ -124,7 +124,7 @@ test('manager and owner can create categories with context-derived tenant and ou
   const service = new CatalogService(repository);
   const created = await service.createCategory(manager, { name: '  Drinks  ', sortOrder: 2 });
   assert.equal(created.name, 'Drinks');
-  assert.deepEqual(repository.lastScope, ['tenant-a', 'outlet-a', 'station-a']);
+  assert.deepEqual(repository.lastScope, ['tenant-a', 'outlet-a']);
   assert.equal((await service.createCategory(owner, { name: 'Desserts' })).name, 'Desserts');
 });
 
@@ -320,7 +320,7 @@ test('priced item snapshot reads item and customization data through one reposit
   assert.equal(result.pricing.basePriceMinorUnits, 18000);
   assert.equal(result.pricing.unitPriceMinorUnits, 19450);
   assert.equal(result.item.customizationGroups[0]?.options[1]?.name, 'Full');
-  assert.deepEqual(repository.lastScope, ['tenant-a', 'outlet-a']);
+  assert.deepEqual(repository.lastScope, ['tenant-a', 'outlet-a', 'station-a']);
 });
 
 test('priced item snapshot rejects unavailable items and invalid selections from the same read', async () => {

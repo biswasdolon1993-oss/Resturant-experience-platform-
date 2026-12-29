@@ -1,4 +1,5 @@
 import type { StaffContext } from '../shared-kernel/request-context.ts';
+import { ApplicationError } from '../shared-kernel/errors.ts';
 import type { FloorService, FloorTablePosition } from './floor.ts';
 
 export type FloorDisplayStatus =
@@ -42,6 +43,25 @@ export interface FloorMapSnapshot {
 }
 const LINE_STATUSES:readonly FloorOrderLineStatus[]=
  ['SUBMITTED','IN_PREPARATION','READY','SERVED','CANCELLED'];
+const ASSISTANCE_TYPES= ['WAITER','WATER','BILL','GENERAL'] as const;
+function validateSources(snapshot:FloorMapSourceSnapshot):void{
+ if(!snapshot||!Array.isArray(snapshot.sessions)||!Array.isArray(snapshot.orderLines)
+  ||!Array.isArray(snapshot.assistanceRequests))throw new ApplicationError('INTERNAL','Floor source snapshot is invalid.');
+ for(const session of snapshot.sessions){
+  if(typeof session.serviceUnitId!=='string'||typeof session.active!=='boolean')
+   throw new ApplicationError('INTERNAL','Floor session source is invalid.');
+ }
+ for(const line of snapshot.orderLines){
+  if(typeof line.serviceUnitId!=='string'||typeof line.lineId!=='string'
+   ||!LINE_STATUSES.includes(line.status))throw new ApplicationError('INTERNAL','Floor order-line source is invalid.');
+ }
+ for(const request of snapshot.assistanceRequests){
+  if(typeof request.serviceUnitId!=='string'||typeof request.requestId!=='string'
+   ||!ASSISTANCE_TYPES.includes(request.requestType)||!['OPEN','ACKNOWLEDGED'].includes(request.status)
+   ||!(request.createdAt instanceof Date)||!Number.isFinite(request.createdAt.getTime()))
+   throw new ApplicationError('INTERNAL','Floor assistance source is invalid.');
+ }
+}
 function countLines(lines:FloorMapSourceSnapshot['orderLines'],serviceUnitId:string){
  const counts:Record<FloorOrderLineStatus,number>={
   SUBMITTED:0,IN_PREPARATION:0,READY:0,SERVED:0,CANCELLED:0,
@@ -70,6 +90,7 @@ export class FloorMapReadService {
   const sources=await this.sources.readSources({
    tenantId:context.tenantId,outletId:context.outletId,serviceUnitIds:Object.freeze(ids),
   });
+  validateSources(sources);
   const allowed=new Set(ids);
   const sessions=new Map(sources.sessions.filter(s=>allowed.has(s.serviceUnitId)).map(s=>[s.serviceUnitId,s.active]));
   const lines=sources.orderLines.filter(l=>allowed.has(l.serviceUnitId));
@@ -89,6 +110,8 @@ export class FloorMapReadService {
    });
   });
   const capturedAt=this.now();
+  if(!(capturedAt instanceof Date)||!Number.isFinite(capturedAt.getTime()))
+   throw new ApplicationError('INTERNAL','Floor map capture time is invalid.');
   return Object.freeze({
    layoutVersion:layout.layoutVersion,assignmentVersion:layout.assignmentVersion,
    capturedAt:new Date(capturedAt.getTime()),tables:Object.freeze(tables),

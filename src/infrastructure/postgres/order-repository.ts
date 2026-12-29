@@ -75,6 +75,7 @@ function mapSnapshot(value: unknown): OrderLineSnapshot {
   });
   return Object.freeze({
     itemId: text(raw.itemId, 'snapshot item ID'),
+    stationId: text(raw.stationId, 'snapshot kitchen station ID'),
     itemName: text(raw.itemName, 'snapshot item name'),
     itemDescription: text(raw.itemDescription, 'snapshot item description'),
     basePriceMinorUnits: integer(raw.basePriceMinorUnits, 'snapshot base price'),

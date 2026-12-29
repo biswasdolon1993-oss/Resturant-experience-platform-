@@ -67,14 +67,27 @@ export class PostgresAssistanceRepository implements AssistanceRepository {
       if (inserted.rows[0]) {
         const request = map(inserted.rows[0]);
         // The request and its deterministic waiter task are one atomic workflow.
+        const taskId = randomUUID();
         await tx.query(
           `INSERT INTO waiter_tasks (
              tenant_id, outlet_id, task_id, service_unit_id, service_unit_session_id,
              source_type, source_id, task_type, created_at, updated_at
            ) VALUES ($1,$2,$3,$4,$5,'ASSISTANCE_REQUEST',$6,$7,$8,$8)`,
-          [request.tenantId,request.outletId,randomUUID(),request.serviceUnitId,
+          [request.tenantId,request.outletId,taskId,request.serviceUnitId,
             request.serviceUnitSessionId,request.requestId,
             request.requestType === 'BILL' ? 'BILL' : 'ASSISTANCE',request.createdAt.toISOString()],
+        );
+        await tx.query(
+          `INSERT INTO assistance_request_events
+           (tenant_id,outlet_id,request_id,actor_type,event_type,previous_status,next_status,occurred_at)
+           VALUES ($1,$2,$3,'GUEST','CREATED',NULL,'OPEN',$4)`,
+          [request.tenantId,request.outletId,request.requestId,request.createdAt.toISOString()],
+        );
+        await tx.query(
+          `INSERT INTO waiter_task_events
+           (tenant_id,outlet_id,task_id,actor_type,event_type,previous_status,next_status,occurred_at)
+           VALUES ($1,$2,$3,'SYSTEM','CREATED',NULL,'OPEN',$4)`,
+          [request.tenantId,request.outletId,taskId,request.createdAt.toISOString()],
         );
         return request;
       }
@@ -127,13 +140,29 @@ export class PostgresAssistanceRepository implements AssistanceRepository {
         [input.tenantId,input.outletId,input.requestId,input.expectedStatus,input.actorAccountId,input.occurredAt.toISOString()],
       );
       if (!result.rows[0]) return null;
+      await tx.query(
+        `INSERT INTO assistance_request_events
+         (tenant_id,outlet_id,request_id,actor_type,actor_account_id,event_type,previous_status,next_status,occurred_at)
+         VALUES ($1,$2,$3,'STAFF',$4,$5,$6,$7,$8)`,
+        [input.tenantId,input.outletId,input.requestId,input.actorAccountId,
+          input.nextStatus,input.expectedStatus,input.nextStatus,input.occurredAt.toISOString()],
+      );
       if (input.nextStatus === 'RESOLVED') {
-        await tx.query(
+        const cancelled = await tx.query<{task_id:string}>(
           `UPDATE waiter_tasks SET status='CANCELLED', cancelled_at=$4, cancelled_by_account_id=$5, updated_at=$4
            WHERE tenant_id=$1 AND outlet_id=$2 AND source_type='ASSISTANCE_REQUEST'
-             AND source_id=$3 AND status='OPEN'`,
+             AND source_id=$3 AND status IN ('OPEN','CONFIRMED')
+           RETURNING task_id`,
           [input.tenantId,input.outletId,input.requestId,input.occurredAt.toISOString(),input.actorAccountId],
         );
+        for (const task of cancelled.rows) {
+          await tx.query(
+            `INSERT INTO waiter_task_events
+             (tenant_id,outlet_id,task_id,actor_type,actor_account_id,event_type,previous_status,next_status,occurred_at)
+             VALUES ($1,$2,$3,'STAFF',$4,'CANCELLED','OPEN','CANCELLED',$5)`,
+            [input.tenantId,input.outletId,task.task_id,input.actorAccountId,input.occurredAt.toISOString()],
+          );
+        }
       }
       return map(result.rows[0]);
     });

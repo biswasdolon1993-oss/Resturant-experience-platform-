@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 type Section = 'FLOOR' | 'STATS' | 'VAULT' | 'ORDERS' | 'AI CORE';
 
@@ -13,12 +13,12 @@ const navigation: { id: Section; subtitle: string; icon: string }[] = [
 ];
 
 const units = [
-  { name: 'Table 01', zone: 'Main hall', state: 'Served', tone: 'success', detail: 'Last order completed', session: 'No active guest session shown', order: 'Last order completed · ORD-2046', assistance: 'No open assistance request' },
-  { name: 'Table 02', zone: 'Main hall', state: 'Preparing', tone: 'warning', detail: 'Kitchen is preparing', session: 'Guest session active · illustrative', order: 'ORD-2048 · Preparing', assistance: 'No open assistance request' },
-  { name: 'Table 03', zone: 'Window', state: 'Assistance', tone: 'danger', detail: 'Guest requested help', session: 'Guest session active · illustrative', order: 'No active order confirmed', assistance: 'Help request awaiting staff response · illustrative' },
-  { name: 'Table 04', zone: 'Window', state: 'No active session', tone: 'idle', detail: 'No verified guest session', session: 'No verified guest session', order: 'No order recorded', assistance: 'No open assistance request' },
-  { name: 'Table 05', zone: 'Terrace', state: 'Guest session · No order', tone: 'idle', detail: 'Session active, no order yet', session: 'Guest session active · illustrative', order: 'No order submitted', assistance: 'No open assistance request' },
-  { name: 'Table 06', zone: 'Terrace', state: 'Preparing', tone: 'warning', detail: 'Kitchen is preparing', session: 'Guest session active · illustrative', order: 'ORD-2047 · Preparing', assistance: 'No open assistance request' },
+  { name: 'Table 01', zone: 'Main hall', statusCode: 'FOOD_SERVED', state: 'Food served', tone: 'success', detail: 'Food has been marked served', session: 'No active guest session', order: 'ORD-2046 · Food served', assistance: 'No open assistance request' },
+  { name: 'Table 02', zone: 'Main hall', statusCode: 'ORDER_PENDING_SERVICE', state: 'Order pending service', tone: 'warning', detail: 'Order awaiting service', session: 'Guest session active · illustrative', order: 'ORD-2048 · Preparing in kitchen', assistance: 'No open assistance request' },
+  { name: 'Table 03', zone: 'Window', statusCode: 'ASSISTANCE', state: 'Assistance required', tone: 'danger', detail: 'Guest requested help', session: 'Guest session active · illustrative', order: 'No active order confirmed', assistance: 'Help request awaiting staff response · illustrative' },
+  { name: 'Table 04', zone: 'Window', statusCode: 'NO_ACTIVE_SESSION', state: 'No active session', tone: 'idle', detail: 'No guest session verified', session: 'No active guest session verified', order: 'No order recorded', assistance: 'No open assistance request' },
+  { name: 'Table 05', zone: 'Terrace', statusCode: 'SESSION_NO_ORDER', state: 'Session active · no order', tone: 'idle-session', detail: 'Guest session active; no order submitted', session: 'Guest session active · illustrative', order: 'No order submitted', assistance: 'No open assistance request' },
+  { name: 'Table 06', zone: 'Terrace', statusCode: 'ORDER_PENDING_SERVICE', state: 'Order pending service', tone: 'warning', detail: 'Order awaiting service', session: 'Guest session active · illustrative', order: 'ORD-2047 · Preparing in kitchen', assistance: 'No open assistance request' },
 ];
 
 const orders = [
@@ -45,6 +45,15 @@ export default function HomePage() {
   const [active, setActive] = useState<Section>('FLOOR');
   const [period, setPeriod] = useState('DAY');
   const [selectedUnit, setSelectedUnit] = useState<(typeof units)[number] | null>(null);
+
+  useEffect(() => {
+    if (!selectedUnit) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSelectedUnit(null);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedUnit]);
 
   return (
     <div className="control-room-layout">
@@ -102,7 +111,7 @@ export default function HomePage() {
         <div key={active} className="animate-workspace-reveal">
         {active === 'FLOOR' && (
           <div className="floor-content">
-            <div className="floor-summary"><div><b>Service unit map</b><span>Illustrative states · Not connected to physical occupancy</span></div><div className="legend"><span><i className="dot-success" />Served</span><span><i className="dot-warning" />Preparing</span><span><i className="dot-danger" />Assistance</span><span><i className="dot-idle" />Idle / session</span></div></div>
+            <div className="floor-summary"><div><b>Service unit map</b><span>Illustrative states · Not connected to physical occupancy</span></div><div className="legend" aria-label="Service unit status legend"><span><i className="dot-success" />Food served</span><span><i className="dot-warning" />Order pending service</span><span><i className="dot-danger" />Assistance</span><span><i className="dot-idle" />Session, no order</span><span><i className="dot-idle dot-idle-empty" />No active session</span></div></div>
             <div className="floor-plan-grid" aria-label="Illustrative restaurant floor plan">
               {['Main hall', 'Window', 'Terrace'].map((zone, zoneIndex) => (
                 <section className={`floor-zone floor-zone-${zoneIndex + 1}`} key={zone}>
@@ -111,10 +120,11 @@ export default function HomePage() {
                     {units.filter(unit => unit.zone === zone).map(unit => {
                       const index = units.indexOf(unit);
                       return (
-                        <button type="button" className={`unit-card unit-card-selectable ${unit.tone === 'danger' ? 'unit-card-assistance' : ''} ${selectedUnit?.name === unit.name ? 'unit-card-selected' : ''}`} key={unit.name} onClick={() => setSelectedUnit(unit)} aria-pressed={selectedUnit?.name === unit.name}>
-                          <div className="unit-top"><span className="unit-tag"><span>UNIT {String(index + 1).padStart(2, '0')}</span><small>TABLE</small></span><Status tone={unit.tone}>{unit.state}</Status></div>
-                          <h3>{unit.name}</h3><p>{unit.zone}</p><div className="unit-foot">{unit.detail}</div>
-                          <span className="unit-open-hint">VIEW DETAILS</span>
+                        <button type="button" className={`unit-card unit-card-selectable ${unit.tone === 'danger' ? 'unit-card-assistance' : ''} ${selectedUnit?.name === unit.name ? 'unit-card-selected' : ''}`} key={unit.name} onClick={() => setSelectedUnit(unit)} aria-pressed={selectedUnit?.name === unit.name} aria-label={`Open ${unit.name} details. Demo state: ${unit.state}.`}>
+                          <div className="unit-top"><span className="unit-tag"><span>UNIT {String(index + 1).padStart(2, '0')}</span><small>TABLE</small></span><span className="unit-demo-tag">DEMO</span></div>
+                          <Status tone={unit.tone}>{unit.state}</Status>
+                          <h3>{unit.name}</h3><div className="unit-foot">{unit.detail}</div>
+                          <span className="unit-open-hint">OPEN DETAILS <span aria-hidden="true">↗</span></span>
                         </button>
                       );
                     })}

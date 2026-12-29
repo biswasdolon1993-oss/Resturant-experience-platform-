@@ -27,6 +27,7 @@ interface ItemRow extends QueryResultRow {
   description: string;
   base_price_minor_units: string | number;
   available: boolean;
+  station_id: string | null;
 }
 
 interface GroupRow extends QueryResultRow {
@@ -76,6 +77,7 @@ function mapItem(row: ItemRow, customizationGroups: readonly CustomizationGroup[
     tenantId: row.tenant_id,
     outletId: row.outlet_id,
     categoryId: row.category_id,
+    stationId: row.station_id,
     name: row.name,
     description: row.description,
     basePriceMinorUnits: safeInteger(row.base_price_minor_units, 'base price', 0),
@@ -128,7 +130,7 @@ function mapGroups(
 }
 
 const CATEGORY_COLUMNS = 'tenant_id, outlet_id, category_id, name, sort_order, active';
-const ITEM_COLUMNS = 'tenant_id, outlet_id, item_id, category_id, name, description, base_price_minor_units, available';
+const ITEM_COLUMNS = 'tenant_id, outlet_id, item_id, category_id, station_id, name, description, base_price_minor_units, available';
 const GROUP_COLUMNS = 'tenant_id, outlet_id, item_id, group_id, name, required, min_selections, max_selections';
 const OPTION_COLUMNS = 'tenant_id, outlet_id, item_id, group_id, option_id, name, price_delta_minor_units, active';
 
@@ -240,24 +242,45 @@ export class PostgresCatalogRepository implements CatalogRepository, CatalogSnap
     return result.rows[0] ? mapCategory(result.rows[0]) : null;
   }
 
+  async findActiveKitchenStation(tenantId: string, outletId: string, stationId: string): Promise<boolean> {
+    const result = await this.database.query<{ station_id: string } & QueryResultRow>(
+      `SELECT station_id
+       FROM kitchen_stations
+       WHERE tenant_id = $1 AND outlet_id = $2 AND station_id = $3 AND active = TRUE`,
+      [tenantId, outletId, stationId],
+    );
+    return result.rows.length === 1;
+  }
+
   async createItem(input: {
     readonly tenantId: string;
     readonly outletId: string;
     readonly categoryId: string;
+    readonly stationId: string;
     readonly name: string;
     readonly description: string;
     readonly basePriceMinorUnits: number;
     readonly customizationGroups: readonly CustomizationGroup[];
   }): Promise<MenuItem> {
     return this.database.transaction(async (transaction) => {
+      const station = await transaction.query<{ station_id: string } & QueryResultRow>(
+        `SELECT station_id
+         FROM kitchen_stations
+         WHERE tenant_id = $1 AND outlet_id = $2 AND station_id = $3 AND active = TRUE
+         FOR UPDATE`,
+        [input.tenantId, input.outletId, input.stationId],
+      );
+      if (station.rows.length !== 1) {
+        throw new ApplicationError('NOT_FOUND', 'Active kitchen station not found in this outlet.');
+      }
       const inserted = await transaction.query<ItemRow>(
         `INSERT INTO menu_items (
-           tenant_id, outlet_id, category_id, name, description, base_price_minor_units
+           tenant_id, outlet_id, category_id, station_id, name, description, base_price_minor_units
          )
-         VALUES ($1, $2, $3, $4, $5, $6)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          RETURNING ${ITEM_COLUMNS}`,
         [
-          input.tenantId, input.outletId, input.categoryId, input.name,
+          input.tenantId, input.outletId, input.categoryId, input.stationId, input.name,
           input.description, input.basePriceMinorUnits,
         ],
       );

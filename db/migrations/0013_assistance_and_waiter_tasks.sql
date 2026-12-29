@@ -47,10 +47,10 @@ CREATE TABLE assistance_requests (
   CONSTRAINT assistance_requests_ack_after_created CHECK (acknowledged_at IS NULL OR acknowledged_at >= created_at),
   CONSTRAINT assistance_requests_resolved_after_created CHECK (resolved_at IS NULL OR resolved_at >= created_at),
   CONSTRAINT assistance_requests_ack_actor_fk
-    FOREIGN KEY (tenant_id, acknowledged_by_account_id)
+    FOREIGN KEY (tenant_id, outlet_id, acknowledged_by_account_id)
     REFERENCES staff_outlet_memberships (tenant_id, outlet_id, account_id) ON DELETE RESTRICT,
   CONSTRAINT assistance_requests_resolve_actor_fk
-    FOREIGN KEY (tenant_id, resolved_by_account_id)
+    FOREIGN KEY (tenant_id, outlet_id, resolved_by_account_id)
     REFERENCES staff_accounts (tenant_id, account_id) ON DELETE RESTRICT
 );
 
@@ -117,13 +117,13 @@ CREATE TABLE waiter_tasks (
   CONSTRAINT waiter_tasks_complete_after_confirm CHECK (completed_at IS NULL OR (confirmed_at IS NOT NULL AND completed_at >= confirmed_at)),
   CONSTRAINT waiter_tasks_cancel_after_created CHECK (cancelled_at IS NULL OR cancelled_at >= created_at),
   CONSTRAINT waiter_tasks_confirm_actor_fk
-    FOREIGN KEY (tenant_id, confirmed_by_account_id)
+    FOREIGN KEY (tenant_id, outlet_id, confirmed_by_account_id)
     REFERENCES staff_accounts (tenant_id, account_id) ON DELETE RESTRICT,
   CONSTRAINT waiter_tasks_complete_actor_fk
-    FOREIGN KEY (tenant_id, completed_by_account_id)
+    FOREIGN KEY (tenant_id, outlet_id, completed_by_account_id)
     REFERENCES staff_accounts (tenant_id, account_id) ON DELETE RESTRICT,
   CONSTRAINT waiter_tasks_cancel_actor_fk
-    FOREIGN KEY (tenant_id, cancelled_by_account_id)
+    FOREIGN KEY (tenant_id, outlet_id, cancelled_by_account_id)
     REFERENCES staff_accounts (tenant_id, account_id) ON DELETE RESTRICT,
   CONSTRAINT waiter_tasks_assistance_source_fk
     FOREIGN KEY (tenant_id, outlet_id, source_id)

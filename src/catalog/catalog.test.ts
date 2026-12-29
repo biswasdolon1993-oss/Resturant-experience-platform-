@@ -124,7 +124,7 @@ test('manager and owner can create categories with context-derived tenant and ou
   const service = new CatalogService(repository);
   const created = await service.createCategory(manager, { name: '  Drinks  ', sortOrder: 2 });
   assert.equal(created.name, 'Drinks');
-  assert.deepEqual(repository.lastScope, ['tenant-a', 'outlet-a']);
+  assert.deepEqual(repository.lastScope, ['tenant-a', 'outlet-a', 'station-a']);
   assert.equal((await service.createCategory(owner, { name: 'Desserts' })).name, 'Desserts');
 });
 

@@ -65,6 +65,9 @@ test('PostgreSQL floor layout and waiter assignment are scoped, versioned and au
   const assignmentVersion=await repository.replaceSectionWaiters({tenantId,outletId,sectionId,
    actorAccountId:managerId,expectedAssignmentVersion:1,waiterAccountIds:[waiterId],changedAt:new Date()});
   assert.equal(assignmentVersion,2);
+  const unchangedAssignmentVersion=await repository.replaceSectionWaiters({tenantId,outletId,sectionId,
+   actorAccountId:managerId,expectedAssignmentVersion:2,waiterAccountIds:[waiterId],changedAt:new Date()});
+  assert.equal(unchangedAssignmentVersion,2);
   const layout=await repository.readLayout({tenantId,outletId,sectionIds:[sectionId]});
   assert.equal(layout.tables.length,1);
   assert.deepEqual(layout.assignments,[{sectionId,waiterAccountId:waiterId}]);

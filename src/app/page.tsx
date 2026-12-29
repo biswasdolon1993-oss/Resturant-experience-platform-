@@ -49,7 +49,7 @@ export default function HomePage() {
     <main className="command-shell">
       <header className="topbar">
         <a className="brand-lockup" href="#" aria-label="Restaurant Intelligence home">
-          <span className="brand-mark">R<span>.</span></span>
+          <span className="brand-mark" aria-hidden="true">R</span>
           <span><strong>RESTAURANT</strong><small>INTELLIGENCE SYSTEM</small></span>
         </a>
         <div className="topbar-right">
@@ -74,7 +74,7 @@ export default function HomePage() {
         <Metric label="ASSISTANCE REQUESTS" value="—" note="No live assistance feed" />
       </section>
 
-      <section className="workspace-panel">
+      <section className="workspace-panel" id="workspace" aria-live="polite">
         <div className="panel-heading">
           <div><p className="eyebrow">WORKSPACE</p><h2>{active === 'AI CORE' ? 'Operations intelligence' : active === 'VAULT' ? 'Revenue protection' : active === 'STATS' ? 'Performance overview' : active === 'ORDERS' ? 'Order operations' : 'Service floor'}</h2></div>
           <span className="demo-stamp">ILLUSTRATIVE PREVIEW</span>
@@ -83,7 +83,7 @@ export default function HomePage() {
         {active === 'FLOOR' && (
           <div className="floor-content">
             <div className="floor-summary"><div><b>Service unit map</b><span>Illustrative states · Not connected to physical occupancy</span></div><div className="legend"><span><i className="dot-success" />Served</span><span><i className="dot-warning" />Preparing</span><span><i className="dot-danger" />Assistance</span><span><i className="dot-idle" />Idle / session</span></div></div>
-            <div className="unit-grid">{units.map(unit => <article className="unit-card" key={unit.name}><div className="unit-top"><span className="unit-glyph">⌑</span><Status tone={unit.tone}>{unit.state}</Status></div><h3>{unit.name}</h3><p>{unit.zone}</p><div className="unit-foot">{unit.detail}</div></article>)}</div>
+            <div className="unit-grid">{units.map((unit, index) => <article className={`unit-card ${unit.tone === 'danger' ? 'unit-card-assistance' : ''}`} key={unit.name}><div className="unit-top"><span className="unit-tag"><span>UNIT {String(index + 1).padStart(2, '0')}</span><small>TABLE</small></span><Status tone={unit.tone}>{unit.state}</Status></div><h3>{unit.name}</h3><p>{unit.zone}</p><div className="unit-foot">{unit.detail}</div></article>)}</div>
           </div>
         )}
 
@@ -100,8 +100,8 @@ export default function HomePage() {
 
         {active === 'ORDERS' && (
           <div className="section-content">
-            <div className="table-head"><span>ORDER</span><span>SERVICE UNIT</span><span>ITEM SUMMARY</span><span>AGE</span><span>STATUS</span></div>
-            {orders.map(order => <div className="order-row" key={order.id}><b>{order.id}</b><span>{order.table}</span><span>{order.items}</span><span className="tabular-nums">{order.age}</span><Status tone={order.tone}>{order.state}</Status></div>)}
+            <div className="order-cards">{orders.map(order => <article className="order-card" key={order.id}><div className="order-card-top"><b>{order.id}</b><Status tone={order.tone}>{order.state}</Status></div><p>{order.table}</p><strong>{order.items}</strong><span className="tabular-nums order-age">{order.age}</span></article>)}</div>
+            <table className="order-table"><thead><tr><th>ORDER</th><th>SERVICE UNIT</th><th>ITEM SUMMARY</th><th>AGE</th><th>STATUS</th></tr></thead><tbody>{orders.map(order => <tr key={order.id}><td>{order.id}</td><td>{order.table}</td><td>{order.items}</td><td className="tabular-nums">{order.age}</td><td><Status tone={order.tone}>{order.state}</Status></td></tr>)}</tbody></table>
             <p className="data-note">Illustrative sample orders. No guest or kitchen actions are connected in this preview.</p>
           </div>
         )}
@@ -112,7 +112,7 @@ export default function HomePage() {
       </section>
 
       <nav className="action-dock" aria-label="Manager workspace navigation">
-        {navigation.map(item => <button key={item.id} className={active === item.id ? 'dock-item dock-active' : 'dock-item'} onClick={() => setActive(item.id)} aria-current={active === item.id ? 'page' : undefined}><span className="dock-icon">{item.icon}</span><span className="dock-label">{item.id}</span><span className="dock-subtitle">{item.subtitle}</span></button>)}
+        {navigation.map(item => <button key={item.id} className={active === item.id ? 'dock-item dock-active' : 'dock-item'} onClick={() => { setActive(item.id); if (item.id !== 'AI CORE') document.getElementById('workspace')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} aria-current={active === item.id ? 'page' : undefined}><span className="dock-icon">{item.icon}</span><span className="dock-label">{item.id}</span><span className="dock-subtitle">{item.subtitle}</span></button>)}
       </nav>
       <footer className="page-footer"><span>HOSPITALITY OPERATIONS PLATFORM</span><span>FOUNDATION PREVIEW <i /> LIVE SERVICES NOT YET CONNECTED</span></footer>
     </main>

@@ -63,6 +63,8 @@ export class PostgresFloorRepository implements FloorRepository {
    `SELECT p.service_unit_id,p.area_id,p.x,p.y,p.width,p.height,p.rotation_degrees,p.sort_order
     FROM floor_table_positions p JOIN floor_areas a
       ON a.tenant_id=p.tenant_id AND a.outlet_id=p.outlet_id AND a.area_id=p.area_id
+    JOIN service_units u ON u.tenant_id=p.tenant_id AND u.outlet_id=p.outlet_id
+      AND u.service_unit_id=p.service_unit_id AND u.status='ACTIVE'
     WHERE p.tenant_id=$1 AND p.outlet_id=$2
       AND ($3::uuid[] IS NULL OR a.section_id=ANY($3::uuid[]))
     ORDER BY p.sort_order,p.service_unit_id`,
@@ -142,6 +144,10 @@ export class PostgresFloorRepository implements FloorRepository {
        AND NOT (section_id=ANY($3::uuid[])) LIMIT 1`,
     [input.tenantId,input.outletId,sectionIds]);
    if(removedSections.rows.length)throw new ApplicationError('CONFLICT_STATE','Unassign waiters before removing a floor section.');
+   await tx.query(
+    `DELETE FROM floor_section_waiter_assignments WHERE tenant_id=$1 AND outlet_id=$2
+     AND active=FALSE AND NOT (section_id=ANY($3::uuid[]))`,
+    [input.tenantId,input.outletId,sectionIds]);
    for(const s of input.sections){
     await tx.query(
      `INSERT INTO floor_sections (tenant_id,outlet_id,section_id,name,sort_order,active,updated_at)
@@ -197,7 +203,7 @@ export class PostgresFloorRepository implements FloorRepository {
    tx.query<VersionRow>(`SELECT layout_version,assignment_version FROM floor_outlet_versions WHERE tenant_id=$1 AND outlet_id=$2`,[tenantId,outletId]),
    tx.query<SectionRow>(`SELECT section_id,name,sort_order,active FROM floor_sections WHERE tenant_id=$1 AND outlet_id=$2 AND ($3::uuid[] IS NULL OR section_id=ANY($3::uuid[])) ORDER BY sort_order,section_id`,[tenantId,outletId,sectionIds===null?null:[...sectionIds]]),
    tx.query<AreaRow>(`SELECT area_id,section_id,name,level_name,sort_order,active FROM floor_areas WHERE tenant_id=$1 AND outlet_id=$2 AND ($3::uuid[] IS NULL OR section_id=ANY($3::uuid[])) ORDER BY sort_order,area_id`,[tenantId,outletId,sectionIds===null?null:[...sectionIds]]),
-   tx.query<TableRow>(`SELECT p.service_unit_id,p.area_id,p.x,p.y,p.width,p.height,p.rotation_degrees,p.sort_order FROM floor_table_positions p JOIN floor_areas a ON a.tenant_id=p.tenant_id AND a.outlet_id=p.outlet_id AND a.area_id=p.area_id WHERE p.tenant_id=$1 AND p.outlet_id=$2 AND ($3::uuid[] IS NULL OR a.section_id=ANY($3::uuid[])) ORDER BY p.sort_order,p.service_unit_id`,[tenantId,outletId,sectionIds===null?null:[...sectionIds]])
+   tx.query<TableRow>(`SELECT p.service_unit_id,p.area_id,p.x,p.y,p.width,p.height,p.rotation_degrees,p.sort_order FROM floor_table_positions p JOIN floor_areas a ON a.tenant_id=p.tenant_id AND a.outlet_id=p.outlet_id AND a.area_id=p.area_id JOIN service_units u ON u.tenant_id=p.tenant_id AND u.outlet_id=p.outlet_id AND u.service_unit_id=p.service_unit_id AND u.status='ACTIVE' WHERE p.tenant_id=$1 AND p.outlet_id=$2 AND ($3::uuid[] IS NULL OR a.section_id=ANY($3::uuid[])) ORDER BY p.sort_order,p.service_unit_id`,[tenantId,outletId,sectionIds===null?null:[...sectionIds]])
   ]);
   return Object.freeze({layoutVersion:layoutVersion(v.rows[0]),assignmentVersion:assignmentVersion(v.rows[0]),
    sections:Object.freeze(s.rows.map(mapSection)),areas:Object.freeze(a.rows.map(mapArea)),tables:Object.freeze(t.rows.map(mapTable))});

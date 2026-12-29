@@ -341,7 +341,7 @@ Setting an order line to `SERVED` is the only transition that records food as de
 
 - **Who may do it.** Holders of `line:serve` within their table scope: waiters, managers and owners. Kitchen staff, guests and AI components cannot. For a waiter, table scope is the open O-24 and O-36 question described under Scope.
 - **Scope.** The line must belong to a service-unit session in the actor's verified tenant and outlet. The service unit must be within the actor's current outlet scope.
-- **Role permission and table scope are separate checks.** `line:serve` is necessary but not sufficient. Holding it does not give a waiter access to every table. The actor must also be within the table's section scope. Which floor or waiter may serve which lines is recorded as O-24, and the section-assignment structure that the scope check depends on is recorded as O-36. Both are Open. No single-waiter, multi-waiter or handoff model is assumed here.
+- **Role permission and table scope are separate checks.** `line:serve` is necessary but not sufficient. Holding it does not give a waiter access to every table. The actor must also be within the table's section scope. Which waiter may serve which lines remains open under O-24. The section-assignment structure is decided under O-36: access is based on active waiter-to-section assignments. No primary waiter, per-table override or handoff protocol is modeled.
 - **Precondition.** The line must be `READY`. Serving a line in `SUBMITTED` or `IN_PREPARATION` is a `CONFLICT_STATE` error.
 - **Backend validation.** The command reads the current line and its version. It checks permission, scope and precondition, then applies the change in the same transaction, and only if the version still matches. A version mismatch returns `CONFLICT_STATE`. A repeated serve command for a line that is already `SERVED` returns the existing state, makes no second change and writes no second audit record.
 - **Audit.** Each successful transition writes one audit record: actor ID, actor role, `tenant_id`, `outlet_id`, service-unit ID, order line ID, previous state, new state, time and client request ID.
@@ -507,7 +507,7 @@ A guest session does not prove that guests are seated. A session can begin befor
 
 **[Open, O-33] Waiting duration.** Proposed: the time elapsed since the earliest of the oldest unresolved assistance request and the oldest line that is not yet served. If neither exists, no duration is shown. The definition is open.
 
-**[Open, O-36] Assigned waiter.** The waiter or waiters assigned to the table's section (§6.10). How multiple waiters and handoffs work is open.
+**[Decided, O-36] Assigned waiters.** Active waiter account IDs assigned to the table's section are included in the floor layout.
 
 **[Proposed, O-40] Recent changes and the inspection history.** The content of each entry is Proposed. The number of entries returned and their retention are **[Open] O-40**.
 - For each committed projection change, `floor` writes one sanitized change-log entry for the table in T5. Each entry records the table, the projection revision, the change kind (for example: line state changed, assistance opened, assistance acknowledged, assistance resolved, session started, session ended, assignment changed), the affected line or request ID, the previous and new state, the actor role (`GUEST`, `SYSTEM`, or the staff role), and the time.

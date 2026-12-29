@@ -25,12 +25,17 @@ export interface FloorTablePosition {
   readonly rotationDegrees: 0 | 90 | 180 | 270;
   readonly sortOrder: number;
 }
+export interface FloorSectionWaiterAssignment {
+  readonly sectionId: string;
+  readonly waiterAccountId: string;
+}
 export interface FloorLayout {
   readonly layoutVersion: number;
   readonly assignmentVersion: number;
   readonly sections: readonly FloorSection[];
   readonly areas: readonly FloorArea[];
   readonly tables: readonly FloorTablePosition[];
+  readonly assignments: readonly FloorSectionWaiterAssignment[];
 }
 export interface FloorRepository {
   readLayout(input: { tenantId: string; outletId: string; sectionIds: readonly string[] | null }): Promise<FloorLayout>;

@@ -76,6 +76,17 @@ test('rejects missing or blank kitchen station IDs', () => {
   expectValidation(absent);
 });
 
+test('accepts empty item descriptions and catalog-supported 120-character customization IDs', () => {
+  const input = structuredClone(validInput);
+  input.lines[0].snapshot.itemDescription = '';
+  input.lines[0].snapshot.customizations[0].groupId = 'g'.repeat(120);
+  input.lines[0].snapshot.customizations[0].optionIds = ['o'.repeat(120)];
+  const event = createOrderSubmittedEvent(input);
+  assert.equal(event.lines[0].snapshot.itemDescription, '');
+  assert.equal(event.lines[0].snapshot.customizations[0].groupId.length, 120);
+  assert.equal(event.lines[0].snapshot.customizations[0].optionIds[0].length, 120);
+});
+
 test('rejects invalid quantities and inconsistent line totals', () => {
   const quantity = structuredClone(validInput);
   quantity.lines[0].quantity = 0;

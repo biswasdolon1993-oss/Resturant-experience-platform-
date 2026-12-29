@@ -23,6 +23,7 @@ const groups: readonly CustomizationGroup[] = [{
 }];
 const item: MenuItem = {
   itemId: 'item-a', tenantId: 'tenant-a', outletId: 'outlet-a', categoryId: 'cat-a',
+  stationId: 'station-a',
   name: 'Paneer bowl', description: 'House paneer bowl', basePriceMinorUnits: 18000,
   available: true, customizationGroups: groups,
 };
@@ -39,7 +40,10 @@ class FakeCatalogRepository implements CatalogRepository {
     return [category];
   }
   async findCategory(_tenantId: string, _outletId: string, _categoryId: string): Promise<MenuCategory | null> { return category; }
-  async createItem(_input: { tenantId: string; outletId: string; categoryId: string; name: string; description: string; basePriceMinorUnits: number; customizationGroups: readonly CustomizationGroup[] }): Promise<MenuItem> { return item; }
+  async findActiveKitchenStation(tenantId: string, outletId: string, stationId: string): Promise<boolean> {
+    return tenantId === item.tenantId && outletId === item.outletId && stationId === item.stationId;
+  }
+  async createItem(_input: { tenantId: string; outletId: string; categoryId: string; stationId: string; name: string; description: string; basePriceMinorUnits: number; customizationGroups: readonly CustomizationGroup[] }): Promise<MenuItem> { return item; }
   async findItem(_tenantId: string, _outletId: string, itemId: string): Promise<MenuItem | null> {
     this.findItemCalls += 1;
     return itemId === item.itemId ? item : null;
@@ -51,6 +55,11 @@ class FakeCatalogRepository implements CatalogRepository {
   async listItems(_tenantId: string, _outletId: string): Promise<readonly MenuItem[]> {
     this.listItemsCalls += 1;
     return [item];
+  }
+  async listOrderableItems(tenantId: string, outletId: string): Promise<readonly MenuItem[]> {
+    return tenantId === item.tenantId && outletId === item.outletId && item.available
+      ? [item]
+      : [];
   }
   async setItemAvailability(_tenantId: string, _outletId: string, _itemId: string, _available: boolean): Promise<MenuItem | null> { return item; }
 }

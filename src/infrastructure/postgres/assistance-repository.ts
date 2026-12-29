@@ -46,6 +46,16 @@ export class PostgresAssistanceRepository implements AssistanceRepository {
     serviceUnitSessionId: string; requestType: AssistanceType; customerMessage: string; createdAt: Date;
   }): Promise<AssistanceRequest> {
     return this.database.transaction(async (tx) => {
+      const session = await tx.query(
+        `SELECT 1 FROM service_unit_sessions
+         WHERE tenant_id=$1 AND outlet_id=$2 AND service_unit_id=$3
+           AND service_unit_session_id=$4 AND status='OPEN'
+         FOR UPDATE`,
+        [input.tenantId,input.outletId,input.serviceUnitId,input.serviceUnitSessionId],
+      );
+      if (session.rowCount !== 1) {
+        throw new ApplicationError('NOT_FOUND', 'The guest table session is no longer active.');
+      }
       const inserted = await tx.query<Row>(
         `INSERT INTO assistance_requests (
            tenant_id, outlet_id, request_id, service_unit_id, service_unit_session_id,

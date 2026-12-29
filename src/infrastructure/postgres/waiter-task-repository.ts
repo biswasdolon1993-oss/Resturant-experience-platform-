@@ -55,11 +55,20 @@ export class PostgresWaiterTaskRepository implements WaiterTaskRepository {
   const fields=input.nextStatus==='CONFIRMED'
    ?`status='CONFIRMED',confirmed_at=$5,confirmed_by_account_id=$4,updated_at=$5`
    :`status='DONE',completed_at=$5,completed_by_account_id=$4,updated_at=$5`;
-  const result=await this.database.query<Row>(
-   `UPDATE waiter_tasks SET ${fields}
-    WHERE tenant_id=$1 AND outlet_id=$2 AND task_id=$3 AND status=$6
-    RETURNING ${COLUMNS}`,
-   [input.tenantId,input.outletId,input.taskId,input.actorAccountId,input.occurredAt.toISOString(),input.expectedStatus]);
-  return result.rows[0]?map(result.rows[0]):null;
+  return this.database.transaction(async (tx)=>{
+   const result=await tx.query<Row>(
+    `UPDATE waiter_tasks SET ${fields}
+     WHERE tenant_id=$1 AND outlet_id=$2 AND task_id=$3 AND status=$6
+     RETURNING ${COLUMNS}`,
+    [input.tenantId,input.outletId,input.taskId,input.actorAccountId,input.occurredAt.toISOString(),input.expectedStatus]);
+   if(!result.rows[0])return null;
+   await tx.query(
+    `INSERT INTO waiter_task_events
+     (tenant_id,outlet_id,task_id,actor_type,actor_account_id,event_type,previous_status,next_status,occurred_at)
+     VALUES ($1,$2,$3,'STAFF',$4,$5,$6,$7,$8)`,
+    [input.tenantId,input.outletId,input.taskId,input.actorAccountId,input.nextStatus,
+      input.expectedStatus,input.nextStatus,input.occurredAt.toISOString()]);
+   return map(result.rows[0]);
+  });
  }
 }

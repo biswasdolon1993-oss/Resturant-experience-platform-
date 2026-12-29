@@ -304,3 +304,66 @@ test('validates service-unit type and malformed scope before database access', a
   assert.equal(db.calls.length, 0);
   assert.equal(db.transactionCalls.length, 0);
 });
+
+test('serveLine records one READY-to-SERVED audit and returns the updated order', async () => {
+  const servedAt = new Date('2026-12-01T10:05:00.000Z');
+  const db = route((sql) => {
+    if (/SELECT line\.status/.test(sql)) return result([{ status: 'READY' } as QueryResultRow]);
+    if (/UPDATE order_lines SET status = 'SERVED'/.test(sql)) return result([{ line_id: 'line-a' } as QueryResultRow]);
+    if (/INSERT INTO order_line_serving_audit/.test(sql)) return result([{ audit_id: 'audit-a' } as QueryResultRow]);
+    if (/UPDATE customer_orders/.test(sql)) return result([{ order_id: 'order-a' } as QueryResultRow]);
+    if (/FROM customer_orders/.test(sql)) return result([orderRow({
+      status: 'SUBMITTED', version: '2', subtotal_minor_units: '38400',
+      submitted_at: createdAt, updated_at: servedAt,
+    })]);
+    if (/FROM order_lines/.test(sql)) return result([lineRow({ status: 'SERVED' })]);
+    return result();
+  });
+  const served = await repository(db).serveLine({
+    tenantId: 'tenant-a', outletId: 'outlet-a', orderId: 'order-a', lineId: 'line-a',
+    actorAccountId: 'staff-a', actorRole: 'waiter',
+    clientRequestId: '11111111-1111-4111-8111-111111111111', servedAt,
+  });
+  assert.equal(served?.lines[0]?.status, 'SERVED');
+  assert.equal(served?.version, 2);
+  assert.ok(db.transactionCalls.some((call) => /INSERT INTO order_line_serving_audit/.test(call.sql)));
+  assert.ok(db.transactionCalls.some((call) => /UPDATE customer_orders/.test(call.sql)));
+});
+
+test('serveLine is idempotent for an already served line and does not write a second audit', async () => {
+  const db = route((sql) => {
+    if (/SELECT line\.status/.test(sql)) return result([{ status: 'SERVED' } as QueryResultRow]);
+    if (/FROM customer_orders/.test(sql)) return result([orderRow({
+      status: 'SUBMITTED', version: '2', subtotal_minor_units: '38400',
+      submitted_at: createdAt, updated_at: new Date('2026-12-01T10:05:00.000Z'),
+    })]);
+    if (/FROM order_lines/.test(sql)) return result([lineRow({ status: 'SERVED' })]);
+    return result();
+  });
+  const served = await repository(db).serveLine({
+    tenantId: 'tenant-a', outletId: 'outlet-a', orderId: 'order-a', lineId: 'line-a',
+    actorAccountId: 'staff-a', actorRole: 'waiter',
+    clientRequestId: '11111111-1111-4111-8111-111111111111',
+    servedAt: new Date('2026-12-01T10:05:00.000Z'),
+  });
+  assert.equal(served?.lines[0]?.status, 'SERVED');
+  assert.equal(db.transactionCalls.some((call) => /INSERT INTO order_line_serving_audit/.test(call.sql)), false);
+  assert.equal(db.transactionCalls.some((call) => /UPDATE order_lines SET status = 'SERVED'/.test(call.sql)), false);
+});
+
+test('serveLine rejects lines that are not READY', async () => {
+  const db = route((sql) => {
+    if (/SELECT line\.status/.test(sql)) return result([{ status: 'IN_PREPARATION' } as QueryResultRow]);
+    return result();
+  });
+  await assert.rejects(
+    repository(db).serveLine({
+      tenantId: 'tenant-a', outletId: 'outlet-a', orderId: 'order-a', lineId: 'line-a',
+      actorAccountId: 'staff-a', actorRole: 'waiter',
+      clientRequestId: '11111111-1111-4111-8111-111111111111',
+      servedAt: new Date('2026-12-01T10:05:00.000Z'),
+    }),
+    (error) => assertApplicationError(error, 'CONFLICT_STATE'),
+  );
+  assert.equal(db.transactionCalls.some((call) => /INSERT INTO order_line_serving_audit/.test(call.sql)), false);
+});

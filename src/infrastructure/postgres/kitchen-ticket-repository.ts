@@ -158,6 +158,8 @@ export class PostgresKitchenTicketRepository {
        ORDER BY line_id`,
       [context.tenantId, context.outletId, ticketId],
     );
+    const toIso = (value: Date | string): string =>
+      value instanceof Date ? value.toISOString() : new Date(value).toISOString();
     const current: KitchenTicket = {
       ticketId: row.ticket_id,
       tenantId: context.tenantId,
@@ -165,11 +167,11 @@ export class PostgresKitchenTicketRepository {
       orderId: row.order_id,
       stationId: row.station_id,
       status: row.status as KitchenTicketStatus,
-      createdAt: new Date(row.created_at).toISOString(),
-      updatedAt: new Date(row.updated_at).toISOString(),
-      startedAt: row.started_at === null ? null : new Date(row.started_at).toISOString(),
-      readyAt: row.ready_at === null ? null : new Date(row.ready_at).toISOString(),
-      cancelledAt: row.cancelled_at === null ? null : new Date(row.cancelled_at).toISOString(),
+      createdAt: toIso(row.created_at),
+      updatedAt: toIso(row.updated_at),
+      startedAt: row.started_at === null ? null : toIso(row.started_at),
+      readyAt: row.ready_at === null ? null : toIso(row.ready_at),
+      cancelledAt: row.cancelled_at === null ? null : toIso(row.cancelled_at),
       items: [],
     };
     const next = transitionKitchenTicket(

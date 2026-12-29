@@ -91,6 +91,7 @@ export interface CatalogRepository {
   }): Promise<MenuItem>;
   findItem(tenantId: string, outletId: string, itemId: string): Promise<MenuItem | null>;
   listItems(tenantId: string, outletId: string): Promise<readonly MenuItem[]>;
+  listOrderableItems(tenantId: string, outletId: string): Promise<readonly MenuItem[]>;
   setItemAvailability(
     tenantId: string,
     outletId: string,
@@ -295,7 +296,7 @@ export class CatalogService {
     }
     const [categories, items] = await Promise.all([
       this.repository.listCategories(context.tenantId, context.outletId),
-      this.repository.listItems(context.tenantId, context.outletId),
+      this.repository.listOrderableItems(context.tenantId, context.outletId),
     ]);
     const activeCategories = categories.filter((category) => category.active);
     const activeCategoryIds = new Set(activeCategories.map((category) => category.categoryId));
@@ -373,7 +374,8 @@ export class CatalogService {
       throw new ApplicationError('INTERNAL', 'Consistent catalog snapshot reads are not available.');
     }
     const item = await snapshotRepository.findItemSnapshot(context.tenantId, context.outletId, id);
-    if (!item || !item.available || item.stationId === null) {
+    if (!item || !item.available || item.stationId === null ||
+        !await this.repository.findActiveKitchenStation(context.tenantId, context.outletId, item.stationId)) {
       throw new ApplicationError('NOT_FOUND', 'Available menu item not found.');
     }
     return Object.freeze({ item, pricing: priceMenuItem(item, selections) });
@@ -393,7 +395,8 @@ export class CatalogService {
       throw new ApplicationError('VALIDATION_FAILED', 'Customization selections are invalid.');
     }
     const item = await this.repository.findItem(context.tenantId, context.outletId, id);
-    if (!item || !item.available || item.stationId === null) {
+    if (!item || !item.available || item.stationId === null ||
+        !await this.repository.findActiveKitchenStation(context.tenantId, context.outletId, item.stationId)) {
       throw new ApplicationError('NOT_FOUND', 'Available menu item not found.');
     }
     return priceMenuItem(item, selections);

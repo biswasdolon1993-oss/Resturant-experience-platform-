@@ -148,19 +148,28 @@ export class PostgresAssistanceRepository implements AssistanceRepository {
           input.nextStatus,input.expectedStatus,input.nextStatus,input.occurredAt.toISOString()],
       );
       if (input.nextStatus === 'RESOLVED') {
-        const cancelled = await tx.query<{task_id:string}>(
-          `UPDATE waiter_tasks SET status='CANCELLED', cancelled_at=$4, cancelled_by_account_id=$5, updated_at=$4
-           WHERE tenant_id=$1 AND outlet_id=$2 AND source_type='ASSISTANCE_REQUEST'
-             AND source_id=$3 AND status IN ('OPEN','CONFIRMED')
-           RETURNING task_id`,
+        const cancelled = await tx.query<{task_id:string;previous_status:string}>(
+          `WITH candidates AS (
+             SELECT task_id,status AS previous_status FROM waiter_tasks
+             WHERE tenant_id=$1 AND outlet_id=$2 AND source_type='ASSISTANCE_REQUEST'
+               AND source_id=$3 AND status IN ('OPEN','CONFIRMED')
+             FOR UPDATE
+           ), changed AS (
+             UPDATE waiter_tasks AS task
+             SET status='CANCELLED',cancelled_at=$4,cancelled_by_account_id=$5,updated_at=$4
+             FROM candidates
+             WHERE task.tenant_id=$1 AND task.outlet_id=$2 AND task.task_id=candidates.task_id
+             RETURNING task.task_id,candidates.previous_status
+           )
+           SELECT task_id,previous_status FROM changed`,
           [input.tenantId,input.outletId,input.requestId,input.occurredAt.toISOString(),input.actorAccountId],
         );
         for (const task of cancelled.rows) {
           await tx.query(
             `INSERT INTO waiter_task_events
              (tenant_id,outlet_id,task_id,actor_type,actor_account_id,event_type,previous_status,next_status,occurred_at)
-             VALUES ($1,$2,$3,'STAFF',$4,'CANCELLED','OPEN','CANCELLED',$5)`,
-            [input.tenantId,input.outletId,task.task_id,input.actorAccountId,input.occurredAt.toISOString()],
+             VALUES ($1,$2,$3,'STAFF',$4,'CANCELLED',$5,'CANCELLED',$6)`,
+            [input.tenantId,input.outletId,task.task_id,input.actorAccountId,task.previous_status,input.occurredAt.toISOString()],
           );
         }
       }

@@ -322,6 +322,21 @@ test('PostgreSQL order lifecycle: kitchen events through waiter-confirmed servin
       ),
       (error: unknown) => (error as { code?: string }).code === '55000',
     );
+    await assert.rejects(
+      database.transaction((tx) => tx.query('TRUNCATE order_line_serving_audit')),
+      (error: unknown) => (error as { code?: string }).code === '55000',
+    );
+    await assert.rejects(
+      database.transaction((tx) => tx.query(
+        `INSERT INTO order_line_serving_audit (
+           tenant_id, outlet_id, service_unit_id, order_id, line_id,
+           actor_account_id, actor_role, previous_state, new_state,
+           occurred_at, client_request_id
+         ) VALUES ($1, $2, $3, $4, $5, $6, 'waiter', 'READY', 'SERVED', now(), $7)`,
+        [tenantId, outletId, serviceUnitId, orderId, lineId, waiterAccountId, randomUUID()],
+      )),
+      (error: unknown) => (error as { code?: string }).code === '23505',
+    );
 
     const repeatedServe = await orders.serveLine({
       context: waiterContext,

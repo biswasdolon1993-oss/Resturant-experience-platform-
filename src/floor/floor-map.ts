@@ -95,7 +95,7 @@ export class FloorMapReadService {
   });
   validateSources(sources);
   const allowed=new Set(ids);
-  const sessions=new Map(sources.sessions.filter(s=>allowed.has(s.serviceUnitId)).map(s=>[s.serviceUnitId,s.active]));
+  const sessions=new Map<string,boolean>(sources.sessions.filter(s=>allowed.has(s.serviceUnitId)).map(s=>[s.serviceUnitId,s.active] as const));
   const lines=sources.orderLines.filter(l=>allowed.has(l.serviceUnitId));
   const requests=sources.assistanceRequests.filter(r=>allowed.has(r.serviceUnitId)
    &&(r.status==='OPEN'||r.status==='ACKNOWLEDGED'));

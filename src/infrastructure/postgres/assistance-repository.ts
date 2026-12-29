@@ -1,6 +1,6 @@
 import type { QueryResultRow } from 'pg';
 import { randomUUID } from 'node:crypto';
-import type { Database, SqlExecutor } from './database.ts';
+import type { Database } from './database.ts';
 import type { AssistanceRepository, AssistanceRequest, AssistanceStatus, AssistanceType } from '../../assistance/assistance.ts';
 import { ApplicationError } from '../../shared-kernel/errors.ts';
 

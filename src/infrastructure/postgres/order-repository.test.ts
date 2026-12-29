@@ -320,9 +320,15 @@ test('serveLine records one READY-to-SERVED audit and returns the updated order'
     return result();
   });
   const served = await repository(db).serveLine({
-    tenantId: 'tenant-a', outletId: 'outlet-a', orderId: 'order-a', lineId: 'line-a',
-    actorAccountId: 'staff-a', actorRole: 'waiter',
+    context: {
+      actorType: 'STAFF', accountId: 'staff-a', tenantId: 'tenant-a', outletId: 'outlet-a',
+      role: 'waiter', permissions: ['line:serve'], sessionId: 'staff-session',
+      shiftId: 'shift-a', verifiedAt: 1767000000000,
+      deviceVerification: 'VERIFIED', networkVerification: 'NOT_REQUIRED', contextVersion: 1,
+    },
+    orderId: 'order-a', lineId: 'line-a',
     clientRequestId: '11111111-1111-4111-8111-111111111111', servedAt,
+    authorizeScope: async (_context, serviceUnitId, transaction) => serviceUnitId === 'table-a' && transaction !== undefined,
   });
   assert.equal(served?.lines[0]?.status, 'SERVED');
   assert.equal(served?.version, 2);
@@ -341,10 +347,16 @@ test('serveLine is idempotent for an already served line and does not write a se
     return result();
   });
   const served = await repository(db).serveLine({
-    tenantId: 'tenant-a', outletId: 'outlet-a', orderId: 'order-a', lineId: 'line-a',
-    actorAccountId: 'staff-a', actorRole: 'waiter',
+    context: {
+      actorType: 'STAFF', accountId: 'staff-a', tenantId: 'tenant-a', outletId: 'outlet-a',
+      role: 'waiter', permissions: ['line:serve'], sessionId: 'staff-session',
+      shiftId: 'shift-a', verifiedAt: 1767000000000,
+      deviceVerification: 'VERIFIED', networkVerification: 'NOT_REQUIRED', contextVersion: 1,
+    },
+    orderId: 'order-a', lineId: 'line-a',
     clientRequestId: '11111111-1111-4111-8111-111111111111',
     servedAt: new Date('2026-12-01T10:05:00.000Z'),
+      authorizeScope: async (_context, serviceUnitId, transaction) => serviceUnitId === 'table-a' && transaction !== undefined,
   });
   assert.equal(served?.lines[0]?.status, 'SERVED');
   assert.equal(db.transactionCalls.some((call) => /INSERT INTO order_line_serving_audit/.test(call.sql)), false);
@@ -358,8 +370,13 @@ test('serveLine rejects lines that are not READY', async () => {
   });
   await assert.rejects(
     repository(db).serveLine({
-      tenantId: 'tenant-a', outletId: 'outlet-a', orderId: 'order-a', lineId: 'line-a',
-      actorAccountId: 'staff-a', actorRole: 'waiter',
+      context: {
+        actorType: 'STAFF', accountId: 'staff-a', tenantId: 'tenant-a', outletId: 'outlet-a',
+        role: 'waiter', permissions: ['line:serve'], sessionId: 'staff-session',
+        shiftId: 'shift-a', verifiedAt: 1767000000000,
+        deviceVerification: 'VERIFIED', networkVerification: 'NOT_REQUIRED', contextVersion: 1,
+      },
+      orderId: 'order-a', lineId: 'line-a',
       clientRequestId: '11111111-1111-4111-8111-111111111111',
       servedAt: new Date('2026-12-01T10:05:00.000Z'),
     }),

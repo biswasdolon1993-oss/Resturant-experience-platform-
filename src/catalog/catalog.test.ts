@@ -95,6 +95,12 @@ class FakeRepository implements CatalogRepository {
     this.lastScope = [tenantId, outletId];
     return [...this.items.values()].filter((value) => value.tenantId === tenantId && value.outletId === outletId);
   }
+  async listOrderableItems(tenantId: string, outletId: string): Promise<readonly MenuItem[]> {
+    this.lastScope = [tenantId, outletId];
+    return [...this.items.values()].filter((value) =>
+      value.tenantId === tenantId && value.outletId === outletId &&
+      value.available && value.stationId !== null && this.activeStations.has(value.stationId));
+  }
   async setItemAvailability(tenantId: string, outletId: string, itemId: string, available: boolean): Promise<MenuItem | null> {
     this.lastScope = [tenantId, outletId];
     const found = await this.findItem(tenantId, outletId, itemId);

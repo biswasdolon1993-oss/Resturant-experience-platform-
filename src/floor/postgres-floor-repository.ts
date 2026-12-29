@@ -122,8 +122,8 @@ export class PostgresFloorRepository implements FloorRepository {
      JOIN floor_sections s ON s.tenant_id=a.tenant_id AND s.outlet_id=a.outlet_id AND s.section_id=a.section_id
      WHERE p.tenant_id=$1 AND p.outlet_id=$2 FOR UPDATE OF p,a,s`,
     [input.tenantId,input.outletId]);
-   const next=new Map(input.tables.map(t=>[t.serviceUnitId,t]));
-   const nextAreas=new Map(input.areas.map(a=>[a.areaId,a]));
+   const next=new Map<string,FloorTablePosition>(input.tables.map(t=>[t.serviceUnitId,t] as const));
+   const nextAreas=new Map<string,FloorArea>(input.areas.map(a=>[a.areaId,a] as const));
    for(const old of current.rows){
     if(!old.has_open_session)continue;
     const n=next.get(old.service_unit_id);

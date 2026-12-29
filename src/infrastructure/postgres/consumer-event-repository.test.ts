@@ -18,6 +18,9 @@ class FakeDatabase implements Database {
     if (sql.includes('SELECT last_processed_sequence')) {
       return result([{ last_processed_sequence: '0' }]);
     }
+    if (sql.includes('UPDATE consumer_aggregate_offsets')) {
+      return result([], 1);
+    }
     return result();
   };
 

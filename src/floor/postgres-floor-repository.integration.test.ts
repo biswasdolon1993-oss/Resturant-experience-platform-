@@ -22,8 +22,12 @@ test('PostgreSQL floor layout and waiter assignment are scoped, versioned and au
  const client=await pool.connect();
  await client.query('BEGIN');
  let sequence=0;
- const query=async<R extends QueryResultRow=QueryResultRow>(sql:string,values:readonly unknown[]=[])=>
-  await client.query(sql,[...values]) as QueryResult<R>;
+ const query=async<R extends QueryResultRow=QueryResultRow>(sql:string,values:readonly unknown[]=[]):Promise<QueryResult<R>>=>{
+  if(sql.startsWith('SET TRANSACTION ISOLATION LEVEL')){
+   return {command:'SET',rowCount:0,oid:0,fields:[],rows:[]} as unknown as QueryResult<R>;
+  }
+  return await client.query(sql,[...values]) as QueryResult<R>;
+ };
  const database:Database={
   query,
   async transaction<T>(work:(tx:SqlExecutor)=>Promise<T>):Promise<T>{

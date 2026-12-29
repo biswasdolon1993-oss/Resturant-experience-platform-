@@ -71,7 +71,14 @@ test('PostgreSQL floor layout and waiter assignment are scoped, versioned and au
   const layout=await repository.readLayout({tenantId,outletId,sectionIds:[sectionId]});
   assert.equal(layout.tables.length,1);
   assert.deepEqual(layout.assignments,[{sectionId,waiterAccountId:waiterId}]);
+  const waiterLayout=await repository.readAssignedLayout({tenantId,outletId,waiterAccountId:waiterId});
+  assert.equal(waiterLayout.tables.length,1);
+  const unassignedLayout=await repository.readAssignedLayout({tenantId,outletId,waiterAccountId:managerId});
+  assert.equal(unassignedLayout.tables.length,0);
   assert.equal(await repository.canAccessServiceUnit({tenantId,outletId,waiterAccountId:waiterId,serviceUnitId:tableId}),true);
+  const transactionScoped=await database.transaction(tx=>repository.canAccessServiceUnitInTransaction(
+   {tenantId,outletId,waiterAccountId:waiterId,serviceUnitId:tableId},tx));
+  assert.equal(transactionScoped,true);
   assert.equal(await repository.canAccessServiceUnit({tenantId,outletId,waiterAccountId:managerId,serviceUnitId:tableId}),false);
   await assert.rejects(()=>repository.saveLayout({tenantId,outletId,actorAccountId:managerId,expectedLayoutVersion:2,
    sections:[section],areas:[area],tables:[{...position,x:120}],changedAt:new Date()}),{code:'CONFLICT_STATE'});

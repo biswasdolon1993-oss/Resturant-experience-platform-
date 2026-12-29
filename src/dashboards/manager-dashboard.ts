@@ -8,7 +8,7 @@ export interface ManagerDashboardSnapshot {
     readonly configuredTables: number;
   };
   readonly orders: {
-    readonly activeSessionOrders: number;
+    readonly submittedOrders: number;
     readonly submittedLines: number;
     readonly preparingLines: number;
     readonly readyLines: number;

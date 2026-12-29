@@ -168,6 +168,7 @@ test('adds catalog-validated options and server-calculated price', async () => {
   assert.equal(updated.lines[0].lineTotalMinorUnits, 38400);
   assert.equal(updated.subtotalMinorUnits, 38400);
   assert.equal(updated.lines[0].snapshot.itemName, 'Paneer bowl');
+  assert.equal(updated.lines[0].snapshot.stationId, 'station-a');
   assert.deepEqual(updated.lines[0].snapshot.customizations[0].optionNames, ['Full']);
   assert.equal(updated.lines[0].customerInstructions, 'Sauce on side');
   assert.ok(Object.isFrozen(updated.lines[0].snapshot));
@@ -197,6 +198,7 @@ test('stores immutable descriptive and price snapshots on the order line', async
     itemId: 'item-a', quantity: 1, customizations: [{ groupId: 'portion', optionIds: ['half'] }],
   });
   assert.equal(saved.lines[0].snapshot.itemName, 'Paneer bowl');
+  assert.equal(saved.lines[0].snapshot.stationId, 'station-a');
   assert.equal(saved.lines[0].snapshot.basePriceMinorUnits, 18000);
   assert.equal(saved.lines[0].snapshot.customizations[0].optionNames[0], 'Half');
   assert.ok(Object.isFrozen(saved.lines[0].snapshot.customizations[0].optionNames));

@@ -43,13 +43,14 @@ const groups: readonly CustomizationGroup[] = [{
 }];
 const item: MenuItem = {
   itemId: 'item-a', tenantId: 'tenant-a', outletId: 'outlet-a', categoryId: 'cat-a',
-  name: 'Paneer bowl', description: 'House paneer bowl', basePriceMinorUnits: 18000,
+  stationId: 'station-a', name: 'Paneer bowl', description: 'House paneer bowl', basePriceMinorUnits: 18000,
   available: true, customizationGroups: groups,
 };
 
 class FakeRepository implements CatalogRepository {
   categories = new Map([[category.categoryId, category]]);
   items = new Map([[item.itemId, item]]);
+  activeStations = new Set(['station-a']);
   lastScope: readonly string[] = [];
 
   async createCategory(input: { tenantId: string; outletId: string; name: string; sortOrder: number }): Promise<MenuCategory> {
@@ -67,8 +68,12 @@ class FakeRepository implements CatalogRepository {
     const found = this.categories.get(categoryId);
     return found?.tenantId === tenantId && found.outletId === outletId ? found : null;
   }
+  async findActiveKitchenStation(tenantId: string, outletId: string, stationId: string): Promise<boolean> {
+    this.lastScope = [tenantId, outletId, stationId];
+    return tenantId === 'tenant-a' && outletId === 'outlet-a' && this.activeStations.has(stationId);
+  }
   async createItem(input: {
-    tenantId: string; outletId: string; categoryId: string; name: string; description: string;
+    tenantId: string; outletId: string; categoryId: string; stationId: string; name: string; description: string;
     basePriceMinorUnits: number; customizationGroups: readonly CustomizationGroup[];
   }): Promise<MenuItem> {
     this.lastScope = [input.tenantId, input.outletId];
@@ -121,7 +126,7 @@ test('staff without menu-write cannot manage the catalog', async () => {
   const service = new CatalogService(new FakeRepository());
   await expectError(service.createCategory(waiter, { name: 'Denied' }), 'FORBIDDEN');
   await expectError(service.createItem(waiter, {
-    categoryId: 'cat-a', name: 'Denied item', basePriceMinorUnits: 100,
+    categoryId: 'cat-a', stationId: 'station-a', name: 'Denied item', basePriceMinorUnits: 100,
   }), 'FORBIDDEN');
 });
 
@@ -130,10 +135,10 @@ test('category and item inputs are validated before repository writes', async ()
   await expectError(service.createCategory(owner, { name: '  ' }), 'VALIDATION_FAILED');
   await expectError(service.createCategory(owner, { name: 'Good', sortOrder: -1 }), 'VALIDATION_FAILED');
   await expectError(service.createItem(owner, {
-    categoryId: 'cat-a', name: 'Item', basePriceMinorUnits: -1,
+    categoryId: 'cat-a', stationId: 'station-a', name: 'Item', basePriceMinorUnits: -1,
   }), 'VALIDATION_FAILED');
   await expectError(service.createItem(owner, {
-    categoryId: 'cat-a', name: 'Item', basePriceMinorUnits: 1.5,
+    categoryId: 'cat-a', stationId: 'station-a', name: 'Item', basePriceMinorUnits: 1.5,
   }), 'VALIDATION_FAILED');
 });
 
@@ -154,16 +159,45 @@ test('item creation validates customization group limits and unique identifiers'
   const service = new CatalogService(new FakeRepository());
   const invalid = { ...groups[0], minSelections: 2, maxSelections: 1 };
   await expectError(service.createItem(owner, {
-    categoryId: 'cat-a', name: 'Invalid', basePriceMinorUnits: 100, customizationGroups: [invalid],
+    categoryId: 'cat-a', stationId: 'station-a', name: 'Invalid', basePriceMinorUnits: 100, customizationGroups: [invalid],
   }), 'VALIDATION_FAILED');
   await expectError(service.createItem(owner, {
-    categoryId: 'cat-a', name: 'Invalid', basePriceMinorUnits: 100,
+    categoryId: 'cat-a', stationId: 'station-a', name: 'Invalid', basePriceMinorUnits: 100,
     customizationGroups: [groups[0], groups[0]],
   }), 'VALIDATION_FAILED');
   await expectError(service.createItem(owner, {
-    categoryId: 'cat-a', name: 'Invalid optional group', basePriceMinorUnits: 100,
+    categoryId: 'cat-a', stationId: 'station-a', name: 'Invalid optional group', basePriceMinorUnits: 100,
     customizationGroups: [{ ...groups[1], minSelections: 1 }],
   }), 'VALIDATION_FAILED');
+});
+
+
+test('new menu items require an active kitchen station in the same outlet', async () => {
+  const repository = new FakeRepository();
+  const service = new CatalogService(repository);
+  const created = await service.createItem(owner, {
+    categoryId: 'cat-a', stationId: 'station-a', name: 'Assigned item', basePriceMinorUnits: 100,
+  });
+  assert.equal(created.stationId, 'station-a');
+  assert.deepEqual(repository.lastScope, ['tenant-a', 'outlet-a']);
+
+  repository.activeStations.delete('station-a');
+  await expectError(service.createItem(owner, {
+    categoryId: 'cat-a', stationId: 'station-a', name: 'Inactive station item', basePriceMinorUnits: 100,
+  }), 'NOT_FOUND');
+  await expectError(service.createItem(owner, {
+    categoryId: 'cat-a', stationId: 'station-foreign', name: 'Foreign station item', basePriceMinorUnits: 100,
+  }), 'NOT_FOUND');
+});
+
+test('unassigned legacy items remain hidden from guest menu and cannot be priced', async () => {
+  const repository = new FakeRepository();
+  repository.items.set('legacy-unassigned', { ...item, itemId: 'legacy-unassigned', stationId: null });
+  const service = new CatalogService(repository);
+  const menu = await service.listMenu(guest);
+  assert.deepEqual(menu.items.map((value) => value.itemId), ['item-a']);
+  await expectError(service.priceSelection(guest, 'legacy-unassigned', []), 'NOT_FOUND');
+  await expectError(service.getPricedItemSnapshot(guest, 'legacy-unassigned', []), 'NOT_FOUND');
 });
 
 test('guest menu contains only available items and active categories in its own outlet', async () => {

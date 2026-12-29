@@ -39,12 +39,12 @@ export interface FloorLayout {
 }
 export interface FloorRepository {
   readLayout(input: { tenantId: string; outletId: string; sectionIds: readonly string[] | null }): Promise<FloorLayout>;
+  readAssignedLayout(input: { tenantId: string; outletId: string; waiterAccountId: string }): Promise<FloorLayout>;
   saveLayout(input: {
     tenantId: string; outletId: string; actorAccountId: string; expectedLayoutVersion: number;
     sections: readonly FloorSection[]; areas: readonly FloorArea[]; tables: readonly FloorTablePosition[];
     changedAt: Date;
   }): Promise<FloorLayout | null>;
-  getAssignedSectionIds(input: { tenantId: string; outletId: string; waiterAccountId: string }): Promise<readonly string[]>;
   replaceSectionWaiters(input: {
     tenantId: string; outletId: string; sectionId: string; actorAccountId: string;
     expectedAssignmentVersion: number; waiterAccountIds: readonly string[]; changedAt: Date;
@@ -146,10 +146,9 @@ export class FloorService {
       return this.repository.readLayout({ tenantId: context.tenantId, outletId: context.outletId, sectionIds: null });
     }
     requireStaff(context, 'floor:read:assigned');
-    const sectionIds = await this.repository.getAssignedSectionIds({
+    return this.repository.readAssignedLayout({
       tenantId: context.tenantId, outletId: context.outletId, waiterAccountId: context.accountId,
     });
-    return this.repository.readLayout({ tenantId: context.tenantId, outletId: context.outletId, sectionIds });
   }
   async saveLayout(context: StaffContext, input: {
     expectedLayoutVersion: number; sections: readonly FloorSection[];

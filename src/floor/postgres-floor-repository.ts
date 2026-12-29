@@ -107,18 +107,31 @@ export class PostgresFloorRepository implements FloorRepository {
    const versions=await ensureVersion(tx,input.tenantId,input.outletId);
    if(layoutVersion(versions)!==input.expectedLayoutVersion)return null;
    const ids=input.tables.map(t=>t.serviceUnitId);
-   const current=await tx.query<TableRow & {has_open_session:boolean}>(
+   if(ids.length){
+    const validUnits=await tx.query<{service_unit_id:string}>(
+     `SELECT service_unit_id FROM service_units
+      WHERE tenant_id=$1 AND outlet_id=$2 AND status='ACTIVE' AND service_unit_id=ANY($3::uuid[])`,
+     [input.tenantId,input.outletId,ids]);
+    if(validUnits.rows.length!==ids.length)throw new ApplicationError('VALIDATION_FAILED','Every positioned service unit must be active in this outlet.');
+   }
+   const current=await tx.query<TableRow & {has_open_session:boolean;section_id:string}>(
     `SELECT p.service_unit_id,p.area_id,p.x,p.y,p.width,p.height,p.rotation_degrees,p.sort_order,
+      a.section_id,
       EXISTS(SELECT 1 FROM service_unit_sessions s WHERE s.tenant_id=p.tenant_id AND s.outlet_id=p.outlet_id
        AND s.service_unit_id=p.service_unit_id AND s.status='OPEN') AS has_open_session
-     FROM floor_table_positions p WHERE p.tenant_id=$1 AND p.outlet_id=$2 FOR UPDATE`,
+     FROM floor_table_positions p JOIN floor_areas a
+       ON a.tenant_id=p.tenant_id AND a.outlet_id=p.outlet_id AND a.area_id=p.area_id
+     WHERE p.tenant_id=$1 AND p.outlet_id=$2 FOR UPDATE OF p,a`,
     [input.tenantId,input.outletId]);
    const next=new Map(input.tables.map(t=>[t.serviceUnitId,t]));
+   const nextAreas=new Map(input.areas.map(a=>[a.areaId,a]));
    for(const old of current.rows){
     if(!old.has_open_session)continue;
     const n=next.get(old.service_unit_id);
-    if(!n||n.areaId!==old.area_id||n.x!==old.x||n.y!==old.y||n.width!==old.width
-      ||n.height!==old.height||n.rotationDegrees!==old.rotation_degrees){
+    const nextArea=n?nextAreas.get(n.areaId):undefined;
+    if(!n||!nextArea||n.areaId!==old.area_id||nextArea.sectionId!==old.section_id
+      ||n.x!==old.x||n.y!==old.y||n.width!==old.width||n.height!==old.height
+      ||n.rotationDegrees!==old.rotation_degrees){
       throw new ApplicationError('CONFLICT_STATE','A table with an active guest session cannot be moved or removed.');
     }
    }
@@ -169,6 +182,13 @@ export class PostgresFloorRepository implements FloorRepository {
    await tx.query(
     `UPDATE floor_outlet_versions SET layout_version=layout_version+1,updated_at=$3
      WHERE tenant_id=$1 AND outlet_id=$2`,[input.tenantId,input.outletId,input.changedAt.toISOString()]);
+   await tx.query(
+    `INSERT INTO floor_management_events
+     (tenant_id,outlet_id,actor_account_id,event_type,previous_version,next_version,details,occurred_at)
+     VALUES ($1,$2,$3,'LAYOUT_SAVED',$4,$5,$6::jsonb,$7)`,
+    [input.tenantId,input.outletId,input.actorAccountId,layoutVersion(versions),layoutVersion(versions)+1,
+     JSON.stringify({sectionIds:input.sections.map(s=>s.sectionId),areaIds:input.areas.map(a=>a.areaId),serviceUnitIds:ids}),
+     input.changedAt.toISOString()]);
    return this.readLayoutWithExecutor(tx,input.tenantId,input.outletId,null);
   });
  }
@@ -217,6 +237,13 @@ export class PostgresFloorRepository implements FloorRepository {
     `UPDATE floor_outlet_versions SET assignment_version=assignment_version+1,updated_at=$3
      WHERE tenant_id=$1 AND outlet_id=$2 RETURNING layout_version,assignment_version`,
     [input.tenantId,input.outletId,input.changedAt.toISOString()]);
+   await tx.query(
+    `INSERT INTO floor_management_events
+     (tenant_id,outlet_id,actor_account_id,event_type,previous_version,next_version,details,occurred_at)
+     VALUES ($1,$2,$3,'SECTION_ASSIGNMENTS_REPLACED',$4,$5,$6::jsonb,$7)`,
+    [input.tenantId,input.outletId,input.actorAccountId,assignmentVersion(versions),assignmentVersion(versions)+1,
+     JSON.stringify({sectionId:input.sectionId,waiterAccountIds:[...input.waiterAccountIds]}),
+     input.changedAt.toISOString()]);
    return assignmentVersion(updated.rows[0]);
   });
  }

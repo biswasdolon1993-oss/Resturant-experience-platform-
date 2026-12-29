@@ -12,6 +12,13 @@ import {
  PostgresTablesDashboardReadPort,PostgresWaiterTaskDashboardReadPort,
 } from '../infrastructure/postgres/dashboard-read-ports.ts';
 import type { FloorSection,FloorArea,FloorTablePosition } from './floor.ts';
+import { FloorService } from './floor.ts';
+import { FloorMapReadService } from './floor-map.ts';
+import { CompositeFloorMapSourceReader } from './composite-floor-map-source-reader.ts';
+import {
+ PostgresFloorAssistanceReadPort,PostgresFloorOrderLineReadPort,PostgresFloorSessionReadPort,
+} from '../infrastructure/postgres/floor-map-read-ports.ts';
+import type { StaffContext } from '../shared-kernel/request-context.ts';
 
 const connectionString=process.env.TEST_DATABASE_URL;
 test('PostgreSQL floor layout and waiter assignment are scoped, versioned and audited',{

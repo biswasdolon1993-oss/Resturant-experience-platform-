@@ -98,6 +98,46 @@ CREATE INDEX floor_section_waiter_assignments_waiter_idx
   ON floor_section_waiter_assignments (tenant_id,outlet_id,waiter_account_id,section_id)
   WHERE active=TRUE;
 
+
+CREATE TABLE floor_management_events (
+  tenant_id UUID NOT NULL,
+  outlet_id UUID NOT NULL,
+  event_id UUID NOT NULL DEFAULT gen_random_uuid(),
+  actor_account_id UUID NOT NULL,
+  event_type TEXT NOT NULL,
+  previous_version BIGINT NOT NULL,
+  next_version BIGINT NOT NULL,
+  details JSONB NOT NULL DEFAULT '{}'::jsonb,
+  occurred_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT floor_management_events_pkey PRIMARY KEY (tenant_id,outlet_id,event_id),
+  CONSTRAINT floor_management_events_outlet_fk FOREIGN KEY (tenant_id,outlet_id)
+    REFERENCES outlets (tenant_id,outlet_id) ON DELETE RESTRICT,
+  CONSTRAINT floor_management_events_actor_fk FOREIGN KEY (tenant_id,outlet_id,actor_account_id)
+    REFERENCES staff_outlet_memberships (tenant_id,outlet_id,account_id) ON DELETE RESTRICT,
+  CONSTRAINT floor_management_events_type_check CHECK (event_type IN ('LAYOUT_SAVED','SECTION_ASSIGNMENTS_REPLACED')),
+  CONSTRAINT floor_management_events_version_check CHECK (previous_version > 0 AND next_version = previous_version + 1),
+  CONSTRAINT floor_management_events_details_object CHECK (jsonb_typeof(details) = 'object')
+);
+
+CREATE FUNCTION reject_floor_management_event_mutation()
+RETURNS trigger LANGUAGE plpgsql AS $function$
+BEGIN
+  RAISE EXCEPTION 'floor management history is append-only' USING ERRCODE = '55000';
+END;
+$function$;
+CREATE TRIGGER floor_management_events_no_mutation
+  BEFORE UPDATE OR DELETE ON floor_management_events
+  FOR EACH ROW EXECUTE FUNCTION reject_floor_management_event_mutation();
+CREATE TRIGGER floor_management_events_no_truncate
+  BEFORE TRUNCATE ON floor_management_events
+  FOR EACH STATEMENT EXECUTE FUNCTION reject_floor_management_event_mutation();
+
+CREATE INDEX floor_management_events_history_idx
+  ON floor_management_events (tenant_id,outlet_id,occurred_at DESC,event_id);
+
+COMMENT ON TABLE floor_management_events IS
+  'Append-only record of human floor layout and waiter assignment changes. Details contain identifiers and versions only, never guest content.';
+
 CREATE TABLE floor_outlet_versions (
   tenant_id UUID NOT NULL,
   outlet_id UUID NOT NULL,

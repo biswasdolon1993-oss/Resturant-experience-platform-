@@ -3,6 +3,7 @@ import type { Database, SqlExecutor } from './database.ts';
 import { createOrderSubmittedEvent } from '../../ordering/order-submitted-event.ts';
 import { PostgresOutboxRepository } from './outbox-repository.ts';
 import { ApplicationError } from '../../shared-kernel/errors.ts';
+import type { StaffContext } from '../../shared-kernel/request-context.ts';
 import type {
   CustomerOrder, OrderCustomizationSnapshot, OrderLine, OrderLineSnapshot,
   OrderRepository, OrderScope, OrderStatus, OrderLineStatus,
@@ -452,30 +453,39 @@ export class PostgresOrderRepository implements OrderRepository {
   }
 
   async serveLine(input: {
-    tenantId: string; outletId: string; orderId: string; lineId: string;
-    actorAccountId: string; actorRole: 'waiter' | 'manager' | 'owner';
-    clientRequestId: string; servedAt: Date;
+    context: StaffContext;
+    orderId: string;
+    lineId: string;
+    clientRequestId: string;
+    servedAt: Date;
+    authorizeScope: (
+      context: StaffContext,
+      serviceUnitId: string,
+      transaction: unknown,
+    ) => Promise<boolean>;
   }): Promise<CustomerOrder | null> {
+    const context = input.context;
     for (const [field, value] of [
-      ['tenantId', input.tenantId], ['outletId', input.outletId],
-      ['orderId', input.orderId], ['lineId', input.lineId],
-      ['actorAccountId', input.actorAccountId],
+      ['tenantId', context?.tenantId], ['outletId', context?.outletId],
+      ['accountId', context?.accountId], ['orderId', input.orderId], ['lineId', input.lineId],
     ] as const) {
       if (typeof value !== 'string' || !value.trim()) {
         throw new ApplicationError('VALIDATION_FAILED', field + ' is invalid.');
       }
     }
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.clientRequestId)) {
-      throw new ApplicationError('VALIDATION_FAILED', 'Client request ID must be a UUID.');
+    if (typeof input.authorizeScope !== 'function'
+      || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.clientRequestId)) {
+      throw new ApplicationError('VALIDATION_FAILED', 'Serving scope authorizer or client request ID is invalid.');
     }
-    if (!['waiter', 'manager', 'owner'].includes(input.actorRole)) {
-      throw new ApplicationError('VALIDATION_FAILED', 'Serving actor role is invalid.');
+    if (!['waiter', 'manager', 'owner'].includes(context.role)
+      || !context.permissions.includes('line:serve')) {
+      throw new ApplicationError('FORBIDDEN', 'Permission to serve an order line is required.');
     }
     const servedAt = validTimestamp(input.servedAt, 'Serving time');
 
     return this.database.transaction(async (tx) => {
-      const locked = await tx.query<{ status: string } & QueryResultRow>(
-        `SELECT line.status
+      const locked = await tx.query<{ status: string; service_unit_id: string } & QueryResultRow>(
+        `SELECT line.status, parent.service_unit_id
          FROM order_lines AS line
          INNER JOIN customer_orders AS parent
            ON parent.tenant_id = line.tenant_id
@@ -484,13 +494,16 @@ export class PostgresOrderRepository implements OrderRepository {
          WHERE line.tenant_id = $1 AND line.outlet_id = $2
            AND line.order_id = $3 AND line.line_id = $4
            AND parent.status = 'SUBMITTED'
-         FOR UPDATE OF line`,
-        [input.tenantId, input.outletId, input.orderId, input.lineId],
+         FOR UPDATE OF line, parent`,
+        [context.tenantId, context.outletId, input.orderId, input.lineId],
       );
       const current = locked.rows[0];
       if (!current) return null;
+      if (!await input.authorizeScope(context, current.service_unit_id, tx)) {
+        throw new ApplicationError('FORBIDDEN', 'Verified table assignment scope is required before serving.');
+      }
       if (current.status === 'SERVED') {
-        return loadOrderByStaffScope(tx, input.tenantId, input.outletId, input.orderId);
+        return loadOrderByStaffScope(tx, context.tenantId, context.outletId, input.orderId);
       }
       if (current.status !== 'READY') {
         throw new ApplicationError('CONFLICT_STATE', 'Only a READY order line can be served.');
@@ -499,7 +512,7 @@ export class PostgresOrderRepository implements OrderRepository {
         `UPDATE order_lines SET status = 'SERVED'
          WHERE tenant_id = $1 AND outlet_id = $2
            AND order_id = $3 AND line_id = $4 AND status = 'READY'`,
-        [input.tenantId, input.outletId, input.orderId, input.lineId],
+        [context.tenantId, context.outletId, input.orderId, input.lineId],
       );
       if (updated.rowCount !== 1) {
         throw new ApplicationError('CONFLICT_STATE', 'The order line changed before it could be served.');
@@ -515,8 +528,8 @@ export class PostgresOrderRepository implements OrderRepository {
          FROM customer_orders
          WHERE tenant_id = $1 AND outlet_id = $2 AND order_id = $3`,
         [
-          input.tenantId, input.outletId, input.orderId, input.lineId,
-          input.actorAccountId, input.actorRole, servedAt, input.clientRequestId.toLowerCase(),
+          context.tenantId, context.outletId, input.orderId, input.lineId,
+          context.accountId, context.role, servedAt, input.clientRequestId.toLowerCase(),
         ],
       );
       const parent = await tx.query(
@@ -524,12 +537,12 @@ export class PostgresOrderRepository implements OrderRepository {
          SET version = version + 1, updated_at = GREATEST(updated_at, $4)
          WHERE tenant_id = $1 AND outlet_id = $2 AND order_id = $3
            AND status = 'SUBMITTED'`,
-        [input.tenantId, input.outletId, input.orderId, servedAt],
+        [context.tenantId, context.outletId, input.orderId, servedAt],
       );
       if (parent.rowCount !== 1) {
         throw new ApplicationError('CONFLICT_STATE', 'The source order is no longer submitted.');
       }
-      return loadOrderByStaffScope(tx, input.tenantId, input.outletId, input.orderId);
+      return loadOrderByStaffScope(tx, context.tenantId, context.outletId, input.orderId);
     });
   }
 

@@ -439,7 +439,7 @@ SUBMITTED ──► IN_PREPARATION ──► READY ──► SERVED
   - *Accepting a recommendation* (recommendation record `PROPOSED` → `ACCEPTED`, `kind = TASK`) creates one `OPEN` task. It does not set that task to `CONFIRMED`.
   - *Confirming a task* (task `OPEN` → `CONFIRMED`) is a separate action on the task.
   - Accepting a recommendation never sets a task state directly, and it never confirms or completes anything.
-- **Acceptance and dismissal.** Acceptance of a `TASK` requires `task:confirm` and a scope check. The target table session must lie inside the accepting staff member's current scope, verified against the current `StaffContext` (§5.6). The role permission alone is not sufficient, and no waiter may accept a `TASK` for a table outside their scope. The scope check uses the viewer-scope rules in §5.2 (`floor:read:assigned`, or `floor:read:all` for managers and owners). That is the current rule only. The final scope model depends on O-24 and O-36, which are Open, so it is not assumed here. Acceptance of a `FOCUS` requires the scope check in §6.11. Both re-check the snapshot digest under the accepting user's `StaffContext`. If the digest has changed, the command returns `CONFLICT_STATE` and creates nothing. Repeated acceptance of a `TASK` returns the task it already created and creates no second one. Repeated acceptance of a `FOCUS` returns the accepted record.
+- **Acceptance and dismissal.** Acceptance of a `TASK` requires `task:confirm` and a scope check. The target table session must lie inside the accepting staff member's current section-assignment scope, verified against the current `StaffContext` (§5.6). The role permission alone is not sufficient, and no waiter may accept a `TASK` for a table outside their assigned sections. `line:serve` remains subject to O-24. Acceptance of a `FOCUS` requires the scope check in §6.11. Both re-check the snapshot digest under the accepting user's `StaffContext`. If the digest has changed, the command returns `CONFLICT_STATE` and creates nothing. Repeated acceptance of a `TASK` returns the task it already created and creates no second one. Repeated acceptance of a `FOCUS` returns the accepted record.
 - A dismissed recommendation is not regenerated for the same source within the same snapshot digest.
 
 ### 6.7 Entertainment
@@ -460,13 +460,13 @@ SUBMITTED ──► IN_PREPARATION ──► READY ──► SERVED
 **Status labels.** Each part of this section carries its own label:
 - **[Decided]:** the live floor map exists in the MVP and its broad scope; the display-status principle; scoping by assigned section; determinism without AI; the split of guest-session state from confirmed occupancy; the meaning of the green status as food served; and the human-only authority over layout and assignment.
 - **[Decided safety requirement]:** a table session ending never silently removes an unresolved assistance request (§6.5).
-- **[Proposed, O-39]:** the projection and version model: the per-table projection revision, the source watermark and consistency rules, the floor snapshot digest, layout and assignment change signals, and the sanitized change log.
+- **[Decided, O-39]:** read-time status derivation from owner-module read ports under one repeatable-read, read-only database snapshot; no persisted status projection or per-table projection revision in the MVP.
 - **[Proposed]:** the sanitized assistance summary in the map and inspection, which floor scope grants (see below). It awaits owner confirmation. O-43 covers only full request detail, not the summary.
 - **[Open]:** waiting duration (O-33), confirmed physical occupancy (O-34), change-log length and retention (O-40), the policy for unresolved requests after a session ends (O-42), and the permission for full assistance detail (O-43).
 
 Nothing in an open or proposed part is approved by this document. Implementation must not assume a choice for any open item.
 
-**[Decided] Model and scope.** The floor map combines layout configuration owned by `floor` with a display status for each table. Layout is configuration. Display status is a projection of authoritative records. It is never a source of truth and is never accepted as input to any command. Waiters see the tables in their assigned sections (`floor:read:assigned`). Managers and owners see every table in the restaurant (`floor:read:all`). A table outside the viewer's scope is never sent to that client, not even as a placeholder. Display status is computed without any AI dependency.
+**[Decided] Model and scope.** The floor map combines layout configuration owned by `floor` with a read-time display status for each table. Layout is configuration. Display status is derived from authoritative records. It is never a source of truth and is never accepted as input to any command. Waiters see the tables in their assigned sections (`floor:read:assigned`). Managers and owners see every table in the restaurant (`floor:read:all`). A table outside the viewer's scope is never sent to that client, not even as a placeholder. Display status is computed without any AI dependency.
 
 **[Decided] Read-time derivation and source consistency (O-39).**
 - The MVP computes table display status on each floor-map read; it does not persist a status projection or maintain per-table projection revisions.
@@ -474,12 +474,6 @@ Nothing in an open or proposed part is approved by this document. Implementation
 - The composite reader executes these source reads inside one PostgreSQL `REPEATABLE READ READ ONLY` transaction. The captured map therefore uses one consistent database snapshot.
 - The source payload is used only to derive the read response. Display status is never accepted by a command and never written back as operational authority.
 - Layout and assignment versions remain independent counters. A map refetch returns both versions and the capture time. Realtime fan-out and projection change events are deferred; clients refetch after reconnect or on their normal refresh cycle.
-
-**[Proposed, O-39] Consistency of a recomputation.** Multiple module reads must not produce a torn projection, meaning one that mixes source states from different moments.
-- Each recomputation reads all of its sources within one database read snapshot. The session, lines, assistance requests and timestamps come from one consistent state. Separate reads at different times are not allowed.
-- The projection row stores the **source watermark** of the snapshot it was computed from. The watermark is an opaque value supplied by the persistence layer. The mechanism is Open under O-39. Candidates include a database snapshot marker and a per-table source-version vector. No candidate is approved here.
-- A write is applied only if it advances the projection revision by compare-and-set and its watermark is not older than the stored one. A recomputation that would move the watermark backwards is discarded. The trigger is re-queued under the retry rules (O-20) and recomputed from current state. An older computation therefore cannot overwrite newer state.
-- If the chosen mechanism cannot establish that one watermark is not older than another, the write is rejected rather than applied.
 
 **[Decided] Occupancy is split into two facts.** They are never merged.
 - *Active guest session:* a table session exists and has not ended (§6.1). In the MVP only a guest QR scan creates one.
@@ -507,33 +501,11 @@ A guest session does not prove that guests are seated. A session can begin befor
 
 **[Decided] Assistance indicator.** It lists the open request types and whether each is `OPEN` or `ACKNOWLEDGED`. Both states keep the table RED until the request is resolved. The indicator text differs so a waiter can see whether anyone has acknowledged the request.
 
-**[Proposed] Assistance summary in the map and inspection.** Awaiting owner confirmation. O-43 governs only full request detail. Floor scope (`floor:read:assigned` or `floor:read:all`) grants a sanitized assistance summary. Its query returns every `OPEN` or `ACKNOWLEDGED` request for the table, whichever session created it. Resolved requests are not in the summary. The summary contains each request's type, its state (`OPEN` or `ACKNOWLEDGED`) and its age. It never contains free text, guest identity or the request's internal history. Full request detail, including any free text that may mention an allergy, is not part of floor inspection. Whether a waiter may read full detail, and through which permission, is **[Open] O-43**. Until O-43 is decided, staff open full detail only through the assistance module's own screens, which apply that module's permissions and the same section scope.
+**[Decided] Sanitized assistance summary in the map and inspection.** O-43 governs only full request detail. Floor scope (`floor:read:assigned` or `floor:read:all`) grants a sanitized assistance summary. Its query returns every `OPEN` or `ACKNOWLEDGED` request for the table, whichever session created it. Resolved requests are not in the summary. The summary contains each request's type, its state (`OPEN` or `ACKNOWLEDGED`) and its age. It never contains free text, guest identity or the request's internal history. Full request detail, including any free text that may mention an allergy, is not part of floor inspection. Whether a waiter may read full detail, and through which permission, is **[Open] O-43**. Until O-43 is decided, staff open full detail only through the assistance module's own screens, which apply that module's permissions and the same section scope.
 
 **[Open, O-33] Waiting duration.** Proposed: the time elapsed since the earliest of the oldest unresolved assistance request and the oldest line that is not yet served. If neither exists, no duration is shown. The definition is open.
 
 **[Open, O-36] Assigned waiter.** The waiter or waiters assigned to the table's section (§6.10). How multiple waiters and handoffs work is open.
-
-**[Proposed, O-39] Projection revision for realtime.**
-- Each table's projection carries a `projectionRevision`, an integer owned by `floor`. It is set when the table's projection is first created and advances by exactly one each time `floor` commits a content change to that table's projection. The advance uses compare-and-set on the current value. No other module writes it.
-- Revisions are compared only within one table. They are never compared with layout versions, assignment versions, other tables' revisions or source-record versions, because those change independently and do not form one chronological sequence.
-- `layoutVersion` is an integer owned by `floor` that advances on each successful layout save (§6.10). `assignmentVersion` is an integer owned by `floor` that advances on each successful section-assignment change in the restaurant.
-- A client applies a table change only if its revision is exactly one greater than the revision it shows. An equal or lower revision is ignored. A higher revision (a gap) or an unknown table triggers a full refetch of the viewer's scope.
-- A full refetch returns the `layoutVersion`, the `assignmentVersion`, and each in-scope table's projection and `projectionRevision`.
-- Table IDs are not reused after a table is removed, so a revision sequence is never restarted under the same ID.
-
-**[Proposed, O-39] Layout and assignment change detection.** A table revision alone cannot detect these changes. A table can move from one waiter's section to another's while its own projection stays the same.
-- Every `FloorStatusChanged` event carries `layoutVersion` and `assignmentVersion` as well as the table's `projectionRevision`. A client whose known `layoutVersion` or `assignmentVersion` differs from the event's values refetches its scope, even if its table revision sequence looks continuous.
-- Committed layout saves and section-assignment changes also emit `FloorLayoutChanged` and `FloorAssignmentChanged`. Each carries the new version and the affected scope (table IDs or waiter IDs). Both are published under the outbox rules and are conditional on O-18.
-- Clients never infer a layout or assignment change from a table revision.
-
-**[Proposed, O-39] Snapshot version for AI proposals.**
-- A floor snapshot is the read-only input passed to Waiter Assistant AI for one viewer's scope (§4.4). Its version is a **digest**, not a counter.
-- The digest covers, in canonical order: the `layoutVersion`; the `assignmentVersion`; the ID and `projectionRevision` of each in-scope table; and, for each in-scope waiter, the open-task count and its revision from `waiter-tasks`.
-- Snapshot digests are compared for equality only. They are never ordered, and no digest is compared with a single table's revision.
-- Any change to a digest input produces a different digest. This covers layout edits, assignment changes, changes to any in-scope table, and changes to waiter workload.
-- Waiting duration is shown with the capture time of the snapshot. Elapsed time alone does not change the digest and does not invalidate a suggestion.
-- Acceptance recomputes the digest for the accepting viewer's current scope under the current `StaffContext` (§5.6) and compares it for equality (§6.6). Any difference returns `CONFLICT_STATE` and creates nothing.
-- Strict equality can invalidate suggestions more often than strictly necessary. That is accepted: the caller refreshes, and no suggestion is applied on an assumption.
 
 **[Proposed, O-40] Recent changes and the inspection history.** The content of each entry is Proposed. The number of entries returned and their retention are **[Open] O-40**.
 - For each committed projection change, `floor` writes one sanitized change-log entry for the table in T5. Each entry records the table, the projection revision, the change kind (for example: line state changed, assistance opened, assistance acknowledged, assistance resolved, session started, session ended, assignment changed), the affected line or request ID, the previous and new state, the actor role (`GUEST`, `SYSTEM`, or the staff role), and the time.
@@ -551,9 +523,9 @@ A guest session does not prove that guests are seated. A session can begin befor
 
 Until an Open field is decided, it is not returned. No unresolved field is presented as approved.
 
-**[Decided] Determinism.** Display status is a pure function of the source state it is computed from, and of the rule table above. Identical source state produces identical output on every server, every refetch and every rebuild of the projection. This function has no AI dependency.
+**[Decided] Determinism.** Display status is a pure function of the source state and the rule table above. Identical source state produces identical output on every server and every refetch. This function has no AI dependency.
 
-**[Decided] Disconnection.** While disconnected, the map shows its last-updated time and is marked stale. On reconnect it refetches the full scope, applying the revision and version rules above. No status is inferred from missed events.
+**[Decided] Disconnection.** While disconnected, the map shows its last-updated time and is marked stale. On reconnect it refetches the full scoped layout and derives current statuses from one consistent source snapshot. No status is inferred from missed events.
 
 **[Decided] Notifications.** Map changes never create notifications by themselves. Only the conditions in FOUNDATION §1.5 notify.
 

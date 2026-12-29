@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import type { GuestContext } from '../shared-kernel/request-context.ts';
+import type { GuestContext, StaffContext } from '../shared-kernel/request-context.ts';
 import { ApplicationError } from '../shared-kernel/errors.ts';
 import type { CatalogService, MenuItem, SelectedCustomization } from '../catalog/catalog.ts';
 
 export type OrderStatus = 'DRAFT' | 'SUBMITTED' | 'CANCELLED';
-export type OrderLineStatus = 'DRAFT' | 'SUBMITTED' | 'CANCELLED';
+export type OrderLineStatus = 'DRAFT' | 'SUBMITTED' | 'IN_PREPARATION' | 'READY' | 'SERVED' | 'CANCELLED';
 
 export interface OrderCustomizationSnapshot {
   readonly groupId: string;
@@ -87,10 +87,26 @@ export interface OrderRepository {
     readonly expectedVersion: number;
     readonly cancelledAt: Date;
   }): Promise<CustomerOrder | null>;
+  serveLine(input: {
+    readonly tenantId: string;
+    readonly outletId: string;
+    readonly serviceUnitId: string;
+    readonly orderId: string;
+    readonly lineId: string;
+    readonly actorAccountId: string;
+    readonly actorRole: 'waiter' | 'manager' | 'owner';
+    readonly clientRequestId: string;
+    readonly servedAt: Date;
+  }): Promise<CustomerOrder | null>;
 }
 
 const MAX_QUANTITY = 99;
 const MAX_INSTRUCTIONS = 1000;
+
+export type OrderLineServeScopeAuthorizer = (
+  context: StaffContext,
+  serviceUnitId: string,
+) => Promise<boolean>;
 
 function requireGuest(context: GuestContext, permission: 'order:create' | 'order:read:own' | 'order:modify:own'): void {
   if (context.actorType !== 'GUEST' || context.role !== 'guest' || !context.permissions.includes(permission)) {
@@ -149,10 +165,17 @@ export class OrderingService {
   private readonly repository: OrderRepository;
   private readonly catalog: CatalogService;
   private readonly now: () => Date;
-  constructor(repository: OrderRepository, catalog: CatalogService, now: () => Date = () => new Date()) {
+  private readonly canServeLine: OrderLineServeScopeAuthorizer | undefined;
+  constructor(
+    repository: OrderRepository,
+    catalog: CatalogService,
+    now: () => Date = () => new Date(),
+    canServeLine?: OrderLineServeScopeAuthorizer,
+  ) {
     this.repository = repository;
     this.catalog = catalog;
     this.now = now;
+    this.canServeLine = canServeLine;
   }
 
   async createDraft(context: GuestContext, input: CreateOrderInput = {}): Promise<CustomerOrder> {
@@ -247,5 +270,41 @@ export class OrderingService {
     });
     if (!cancelled) throw new ApplicationError('CONFLICT_STATE', 'The order changed. Refresh and try again.');
     return cancelled;
+  }
+
+  /** Only a verified, in-scope staff command may mark a READY line as SERVED. */
+  async serveLine(
+    context: StaffContext,
+    orderId: string,
+    lineId: string,
+    clientRequestId: string,
+  ): Promise<CustomerOrder> {
+    if (context?.actorType !== 'STAFF'
+      || !['waiter', 'manager', 'owner'].includes(context.role)
+      || !context.permissions.includes('line:serve')) {
+      throw new ApplicationError('FORBIDDEN', 'Permission to serve an order line is required.');
+    }
+    if (typeof orderId !== 'string' || !orderId.trim()
+      || typeof lineId !== 'string' || !lineId.trim()
+      || typeof clientRequestId !== 'string'
+      || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(clientRequestId)) {
+      throw new ApplicationError('VALIDATION_FAILED', 'Order line serving identifiers are invalid.');
+    }
+    if (!this.canServeLine || !await this.canServeLine(context, '')) {
+      throw new ApplicationError('FORBIDDEN', 'Verified table assignment scope is required before serving.');
+    }
+    const served = await this.repository.serveLine({
+      tenantId: context.tenantId,
+      outletId: context.outletId,
+      serviceUnitId: '',
+      orderId: orderId.trim(),
+      lineId: lineId.trim(),
+      actorAccountId: context.accountId,
+      actorRole: context.role,
+      clientRequestId: clientRequestId.toLowerCase(),
+      servedAt: this.now(),
+    });
+    if (!served) throw new ApplicationError('NOT_FOUND', 'Order line not found.');
+    return served;
   }
 }

@@ -334,14 +334,28 @@ test('serving fails closed until a verified table-scope authorizer is supplied',
 });
 
 test('serving requires line:serve and a positive table-scope decision', async () => {
-  const { orders, catalogRepository } = setup();
-  const service = new OrderingService(orders, new CatalogService(catalogRepository),
+  const orders = new FakeOrderRepository();
+  const catalogRepository = new FakeCatalogRepository();
+  const service = new OrderingService(
+    orders,
+    new CatalogService(catalogRepository),
     () => new Date('2026-01-01T00:00:00.000Z'),
-    async (_context, serviceUnitId) => serviceUnitId === 'expected-unit');
+    async () => false,
+  );
+  const draft = await service.createDraft(guest);
+  const withLine = await service.addLine(guest, draft.orderId, {
+    itemId: 'item-a', quantity: 1, customizations: [{ groupId: 'portion', optionIds: ['half'] }],
+  });
+  await service.submit(guest, draft.orderId);
+  const submitted = orders.orders.get(draft.orderId)!;
+  orders.orders.set(draft.orderId, Object.freeze({
+    ...submitted,
+    lines: Object.freeze(submitted.lines.map((line) => Object.freeze({ ...line, status: 'READY' as const }))),
+  }));
   await expectError(service.serveLine({ ...waiterContext, permissions: [] },
-    'expected-order', 'expected-line', '11111111-1111-4111-8111-111111111111'), 'FORBIDDEN');
+    draft.orderId, withLine.lines[0].lineId, '11111111-1111-4111-8111-111111111111'), 'FORBIDDEN');
   await expectError(service.serveLine(waiterContext,
-    'other-order', 'other-line', '11111111-1111-4111-8111-111111111111'), 'FORBIDDEN');
+    draft.orderId, withLine.lines[0].lineId, '22222222-2222-4222-8222-222222222222'), 'FORBIDDEN');
 });
 
 test('authorized staff can serve a READY line through the injected table-scope guard', async () => {

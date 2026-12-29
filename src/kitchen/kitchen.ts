@@ -53,9 +53,16 @@ function requiredText(value: unknown, field: string, maximum = 120): string {
   return value.trim();
 }
 
+function signedInteger(value: unknown, field: string): number {
+  if (!Number.isSafeInteger(value)) {
+    throw new ApplicationError('VALIDATION_FAILED', field + ' must be a safe integer.');
+  }
+  return value as number;
+}
+
 function timestamp(value: unknown, field: string): string {
   if (typeof value !== 'string'
-    || !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$/.test(value)) {
+    || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) {
     throw new ApplicationError('VALIDATION_FAILED', field + ' must be a UTC ISO timestamp.');
   }
   const parsed = new Date(value);
@@ -79,9 +86,7 @@ function snapshotCopy(value: OrderSubmittedItemSnapshot): OrderSubmittedItemSnap
       groupName: requiredText(group.groupName, 'Customization group name'),
       optionIds: Object.freeze(group.optionIds.map((id) => requiredText(id, 'Customization option ID'))),
       optionNames: Object.freeze(group.optionNames.map((name) => requiredText(name, 'Customization option name'))),
-      priceDeltaMinorUnits: Number.isSafeInteger(group.priceDeltaMinorUnits)
-        ? group.priceDeltaMinorUnits
-        : (() => { throw new ApplicationError('VALIDATION_FAILED', 'Customization price adjustment is invalid.'); })(),
+      priceDeltaMinorUnits: signedInteger(group.priceDeltaMinorUnits, 'Customization price adjustment'),
     });
   });
   if (!Number.isSafeInteger(value.basePriceMinorUnits) || value.basePriceMinorUnits < 0) {

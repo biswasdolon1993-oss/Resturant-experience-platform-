@@ -27,6 +27,11 @@ CREATE TRIGGER order_line_serving_audit_no_update
   FOR EACH ROW
   EXECUTE FUNCTION reject_order_line_serving_audit_mutation();
 
+CREATE TRIGGER order_line_serving_audit_no_truncate
+  BEFORE TRUNCATE ON order_line_serving_audit
+  FOR EACH STATEMENT
+  EXECUTE FUNCTION reject_order_line_serving_audit_mutation();
+
 COMMENT ON CONSTRAINT order_line_serving_audit_actor_fk
   ON order_line_serving_audit IS
   'Serving audit actors must be real staff accounts in the same tenant.';

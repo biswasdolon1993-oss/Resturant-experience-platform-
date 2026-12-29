@@ -1,6 +1,6 @@
 import type { StaffContext } from '../shared-kernel/request-context.ts';
 import { ApplicationError } from '../shared-kernel/errors.ts';
-import type { FloorService, FloorTablePosition } from './floor.ts';
+import type { FloorService, FloorTablePosition, FloorSection, FloorArea, FloorSectionWaiterAssignment } from './floor.ts';
 
 export type FloorDisplayStatus =
  | 'ASSISTANCE' | 'ORDER_PENDING_SERVICE' | 'FOOD_SERVED'
@@ -39,6 +39,9 @@ export interface FloorMapSnapshot {
  readonly layoutVersion:number;
  readonly assignmentVersion:number;
  readonly capturedAt:Date;
+ readonly sections:readonly FloorSection[];
+ readonly areas:readonly FloorArea[];
+ readonly assignments:readonly FloorSectionWaiterAssignment[];
  readonly tables:readonly FloorMapTable[];
 }
 const LINE_STATUSES:readonly FloorOrderLineStatus[]=
@@ -114,7 +117,8 @@ export class FloorMapReadService {
    throw new ApplicationError('INTERNAL','Floor map capture time is invalid.');
   return Object.freeze({
    layoutVersion:layout.layoutVersion,assignmentVersion:layout.assignmentVersion,
-   capturedAt:new Date(capturedAt.getTime()),tables:Object.freeze(tables),
+   capturedAt:new Date(capturedAt.getTime()),sections:layout.sections,areas:layout.areas,
+   assignments:layout.assignments,tables:Object.freeze(tables),
   });
  }
 }

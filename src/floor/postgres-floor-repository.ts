@@ -51,16 +51,20 @@ export class PostgresFloorRepository implements FloorRepository {
    return this.readLayoutWithExecutor(tx,input.tenantId,input.outletId,input.sectionIds);
   });
  }
- async getAssignedSectionIds(input:{tenantId:string;outletId:string;waiterAccountId:string}):Promise<readonly string[]>{
-  const result=await this.database.query<{section_id:string}>(
-   `SELECT a.section_id FROM floor_section_waiter_assignments a
-    JOIN floor_sections s ON s.tenant_id=a.tenant_id AND s.outlet_id=a.outlet_id AND s.section_id=a.section_id
-    JOIN staff_outlet_memberships m ON m.tenant_id=a.tenant_id AND m.outlet_id=a.outlet_id
-      AND m.account_id=a.waiter_account_id AND m.status='ACTIVE' AND m.role='waiter'
-    WHERE a.tenant_id=$1 AND a.outlet_id=$2 AND a.waiter_account_id=$3
-      AND a.active=TRUE AND s.active=TRUE ORDER BY a.section_id`,
-   [input.tenantId,input.outletId,input.waiterAccountId]);
-  return Object.freeze(result.rows.map(r=>r.section_id));
+ async readAssignedLayout(input:{tenantId:string;outletId:string;waiterAccountId:string}):Promise<FloorLayout>{
+  return this.database.transaction(async tx=>{
+   await tx.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+   const assigned=await tx.query<{section_id:string}>(
+    `SELECT a.section_id FROM floor_section_waiter_assignments a
+     JOIN floor_sections s ON s.tenant_id=a.tenant_id AND s.outlet_id=a.outlet_id AND s.section_id=a.section_id
+     JOIN staff_outlet_memberships m ON m.tenant_id=a.tenant_id AND m.outlet_id=a.outlet_id
+       AND m.account_id=a.waiter_account_id AND m.status='ACTIVE' AND m.role='waiter'
+     WHERE a.tenant_id=$1 AND a.outlet_id=$2 AND a.waiter_account_id=$3
+       AND a.active=TRUE AND s.active=TRUE ORDER BY a.section_id`,
+    [input.tenantId,input.outletId,input.waiterAccountId]);
+   const sectionIds=assigned.rows.map(r=>r.section_id);
+   return this.readLayoutWithExecutor(tx,input.tenantId,input.outletId,sectionIds);
+  });
  }
  async canAccessServiceUnit(input:{tenantId:string;outletId:string;waiterAccountId:string;serviceUnitId:string}):Promise<boolean>{
   return this.canAccessServiceUnitInTransaction(input,this.database);

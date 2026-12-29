@@ -240,8 +240,13 @@ test('PostgreSQL order lifecycle: kitchen events through waiter-confirmed servin
       });
     }
 
-    const readyOrder = await orders.findOwn({ ...scope, orderId });
-    assert.equal(readyOrder?.lines[0]?.status, 'READY');
+    const readyLine = await database.query<{ status: string }>(
+      `SELECT status FROM order_lines
+       WHERE tenant_id = $1 AND outlet_id = $2 AND order_id = $3 AND line_id = $4`,
+      [tenantId, outletId, orderId, lineId],
+    );
+    assert.equal(readyLine.rowCount, 1);
+    assert.equal(readyLine.rows[0]?.status, 'READY');
 
     const waiterContext: StaffContext = {
       actorType: 'STAFF',

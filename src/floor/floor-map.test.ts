@@ -7,7 +7,7 @@ const context:StaffContext={actorType:'STAFF',accountId:'manager',tenantId:'tena
  role:'manager',permissions:['floor:read:all'],sessionId:'session',shiftId:null,verifiedAt:1,
  deviceVerification:'NOT_REQUIRED',networkVerification:'NOT_REQUIRED',contextVersion:1};
 const layout:FloorLayout={layoutVersion:3,assignmentVersion:2,
- sections:[],areas:[],tables:[{serviceUnitId:'table-1',areaId:'area-1',x:0,y:0,width:800,height:800,rotationDegrees:0,sortOrder:0}]};
+ sections:[],areas:[],assignments:[],tables:[{serviceUnitId:'table-1',areaId:'area-1',x:0,y:0,width:800,height:800,rotationDegrees:0,sortOrder:0}]};
 const floorRepo:FloorRepository={
  readLayout:async()=>layout,saveLayout:async()=>null,getAssignedSectionIds:async()=>[],
  replaceSectionWaiters:async()=>null,canAccessServiceUnit:async()=>false,canAccessServiceUnitInTransaction:async()=>false,

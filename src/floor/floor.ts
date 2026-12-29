@@ -119,7 +119,7 @@ function validateLayout(sections: readonly FloorSection[], areas: readonly Floor
   }
   const areaIds = new Set<string>();
   const areaById = new Map<string, FloorArea>();
-  const sectionById = new Map(sections.map(section => [identifier(section.sectionId, 'Section ID'), section]));
+  const sectionById = new Map<string, FloorSection>(sections.map(section => [identifier(section.sectionId, 'Section ID'), section] as const));
   for (const area of areas) {
     const id = identifier(area?.areaId, 'Area ID');
     if (areaIds.has(id)) throw new ApplicationError('VALIDATION_FAILED', 'Duplicate floor area.');

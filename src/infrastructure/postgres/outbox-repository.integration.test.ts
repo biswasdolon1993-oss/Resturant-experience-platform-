@@ -225,7 +225,7 @@ test('PostgresOutboxRepository live PostgreSQL integration', {
       const retryAt = new Date(firstFailureAt.getTime() + 5_000);
       assert.equal(await repository.recordFailure({
         eventId: event.eventId,
-        claimToken: firstClaim[0]!.claimToken!,
+        claimToken: firstClaim.claimToken!,
         failedAt: firstFailureAt,
         errorCode: 'TEMPORARY_DELIVERY_FAILURE',
         retryAt,
@@ -244,7 +244,7 @@ test('PostgresOutboxRepository live PostgreSQL integration', {
       const terminalFailureAt = new Date(retryAt.getTime() + 2_000);
       assert.equal(await repository.recordFailure({
         eventId: event.eventId,
-        claimToken: retryClaim[0]!.claimToken!,
+        claimToken: retryClaim.claimToken!,
         failedAt: terminalFailureAt,
         errorCode: 'DELIVERY_RETRY_EXHAUSTED',
         retryAt: null,

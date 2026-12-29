@@ -122,7 +122,7 @@ export class PostgresKitchenTicketRepository {
         stationId: string,
       ) => Promise<boolean>;
     },
-  ): Promise<KitchenTicket> {
+  ): Promise<Pick<KitchenTicket, 'ticketId' | 'status' | 'updatedAt'>> {
     if (!transaction || typeof transaction.query !== 'function'
       || typeof input?.authorizeStation !== 'function') {
       throw new ApplicationError('VALIDATION_FAILED', 'A transaction and station-scope authorizer are required.');
@@ -213,7 +213,7 @@ export class PostgresKitchenTicketRepository {
         JSON.stringify(event), input.occurredAt,
       ],
     );
-    return next;
+    return Object.freeze({ ticketId: next.ticketId, status: next.status, updatedAt: next.updatedAt });
   }
 
 }

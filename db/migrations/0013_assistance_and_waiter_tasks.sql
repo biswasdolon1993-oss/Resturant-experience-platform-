@@ -51,7 +51,7 @@ CREATE TABLE assistance_requests (
     REFERENCES staff_outlet_memberships (tenant_id, outlet_id, account_id) ON DELETE RESTRICT,
   CONSTRAINT assistance_requests_resolve_actor_fk
     FOREIGN KEY (tenant_id, outlet_id, resolved_by_account_id)
-    REFERENCES staff_accounts (tenant_id, account_id) ON DELETE RESTRICT
+    REFERENCES staff_outlet_memberships (tenant_id, outlet_id, account_id) ON DELETE RESTRICT
 );
 
 -- Collapse duplicate active requests of the same type in the same guest session.
@@ -118,13 +118,13 @@ CREATE TABLE waiter_tasks (
   CONSTRAINT waiter_tasks_cancel_after_created CHECK (cancelled_at IS NULL OR cancelled_at >= created_at),
   CONSTRAINT waiter_tasks_confirm_actor_fk
     FOREIGN KEY (tenant_id, outlet_id, confirmed_by_account_id)
-    REFERENCES staff_accounts (tenant_id, account_id) ON DELETE RESTRICT,
+    REFERENCES staff_outlet_memberships (tenant_id, outlet_id, account_id) ON DELETE RESTRICT,
   CONSTRAINT waiter_tasks_complete_actor_fk
     FOREIGN KEY (tenant_id, outlet_id, completed_by_account_id)
-    REFERENCES staff_accounts (tenant_id, account_id) ON DELETE RESTRICT,
+    REFERENCES staff_outlet_memberships (tenant_id, outlet_id, account_id) ON DELETE RESTRICT,
   CONSTRAINT waiter_tasks_cancel_actor_fk
     FOREIGN KEY (tenant_id, outlet_id, cancelled_by_account_id)
-    REFERENCES staff_accounts (tenant_id, account_id) ON DELETE RESTRICT,
+    REFERENCES staff_outlet_memberships (tenant_id, outlet_id, account_id) ON DELETE RESTRICT,
   CONSTRAINT waiter_tasks_assistance_source_fk
     FOREIGN KEY (tenant_id, outlet_id, source_id)
     REFERENCES assistance_requests (tenant_id, outlet_id, request_id) ON DELETE RESTRICT

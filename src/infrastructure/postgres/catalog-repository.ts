@@ -334,6 +334,23 @@ export class PostgresCatalogRepository implements CatalogRepository, CatalogSnap
     return loadItem(this.database, tenantId, outletId, itemId);
   }
 
+  async listOrderableItems(tenantId: string, outletId: string): Promise<readonly MenuItem[]> {
+    const result = await this.database.query<ItemRow>(
+      `SELECT item.tenant_id, item.outlet_id, item.item_id, item.category_id, item.station_id,
+              item.name, item.description, item.base_price_minor_units, item.available
+       FROM menu_items AS item
+       INNER JOIN kitchen_stations AS station
+         ON station.tenant_id = item.tenant_id
+        AND station.outlet_id = item.outlet_id
+        AND station.station_id = item.station_id
+        AND station.active = TRUE
+       WHERE item.tenant_id = $1 AND item.outlet_id = $2 AND item.available = TRUE
+       ORDER BY item.category_id ASC, item.name ASC, item.item_id ASC`,
+      [tenantId, outletId],
+    );
+    return loadItems(this.database, tenantId, outletId, result.rows);
+  }
+
   async listItems(tenantId: string, outletId: string): Promise<readonly MenuItem[]> {
     const result = await this.database.query<ItemRow>(
       `SELECT ${ITEM_COLUMNS}

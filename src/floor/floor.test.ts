@@ -21,7 +21,7 @@ const empty:FloorLayout={layoutVersion:1,assignmentVersion:1,sections:[],areas:[
 function fake(overrides:Partial<FloorRepository>={}):FloorRepository {
  return {
   readLayout:async()=>empty,saveLayout:async()=>empty,getAssignedSectionIds:async()=>[ids.section],
-  replaceSectionWaiters:async()=>2,canAccessServiceUnit:async()=>true,...overrides,
+  replaceSectionWaiters:async()=>2,canAccessServiceUnit:async()=>true,canAccessServiceUnitInTransaction:async()=>true,...overrides,
  };
 }
 test('manager reads complete outlet floor layout',async()=>{

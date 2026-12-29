@@ -90,7 +90,6 @@ export interface OrderRepository {
   serveLine(input: {
     readonly tenantId: string;
     readonly outletId: string;
-    readonly serviceUnitId: string;
     readonly orderId: string;
     readonly lineId: string;
     readonly actorAccountId: string;
@@ -105,7 +104,8 @@ const MAX_INSTRUCTIONS = 1000;
 
 export type OrderLineServeScopeAuthorizer = (
   context: StaffContext,
-  serviceUnitId: string,
+  orderId: string,
+  lineId: string,
 ) => Promise<boolean>;
 
 function requireGuest(context: GuestContext, permission: 'order:create' | 'order:read:own' | 'order:modify:own'): void {
@@ -290,13 +290,12 @@ export class OrderingService {
       || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(clientRequestId)) {
       throw new ApplicationError('VALIDATION_FAILED', 'Order line serving identifiers are invalid.');
     }
-    if (!this.canServeLine || !await this.canServeLine(context, '')) {
+    if (!this.canServeLine || !await this.canServeLine(context, orderId.trim(), lineId.trim())) {
       throw new ApplicationError('FORBIDDEN', 'Verified table assignment scope is required before serving.');
     }
     const served = await this.repository.serveLine({
       tenantId: context.tenantId,
       outletId: context.outletId,
-      serviceUnitId: '',
       orderId: orderId.trim(),
       lineId: lineId.trim(),
       actorAccountId: context.accountId,

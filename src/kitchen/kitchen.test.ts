@@ -142,3 +142,17 @@ test('rejects backwards transition timestamps', () => {
   expectCode(() => transitionKitchenTicket(
     queued, 'IN_PREPARATION', [statusPermission], '2026-12-29T08:29:59.000Z'), 'VALIDATION_FAILED');
 });
+
+
+test('rejects a kitchen item price that disagrees with its immutable snapshot', () => {
+  const mismatch = structuredClone(input);
+  mismatch.items[0].unitPriceMinorUnits = 1300;
+  mismatch.items[0].lineTotalMinorUnits = 2600;
+  expectCode(() => createKitchenTicket(mismatch), 'VALIDATION_FAILED');
+});
+
+test('rejects malformed customization snapshots', () => {
+  const malformed = structuredClone(input);
+  malformed.items[0].snapshot.customizations[0].optionIds = [''];
+  expectCode(() => createKitchenTicket(malformed), 'VALIDATION_FAILED');
+});

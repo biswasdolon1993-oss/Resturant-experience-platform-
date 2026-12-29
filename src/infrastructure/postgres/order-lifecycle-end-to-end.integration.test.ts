@@ -134,7 +134,7 @@ test('PostgreSQL order lifecycle: kitchen events through waiter-confirmed servin
     const kitchens = new PostgresKitchenTicketRepository();
 
     await orders.createDraft({
-      ...scope, orderId, customerInstructions: '', createdAt: now,
+      ...scope, orderId, customerInstructions: '', createdAt: new Date(now.getTime() - 60_000),
     });
     const line: OrderLine = {
       lineId, orderId, tenantId, outletId,

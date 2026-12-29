@@ -84,6 +84,7 @@ test('PostgresOrderRepository live PostgreSQL integration', {
   function makeLine(scope: OrderScope, orderId: string, lineId = randomUUID()): OrderLine {
     const snapshot = Object.freeze({
       itemId: 'item-paneer-bowl',
+      stationId: 'station-hot',
       itemName: 'Paneer Bowl',
       itemDescription: 'Paneer with rice',
       basePriceMinorUnits: 18000,

@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { isIP } from 'node:net';
+import { Pool } from 'pg';
+import type { QueryResult, QueryResultRow } from 'pg';
+import type { Database, SqlExecutor } from '../infrastructure/postgres/database.ts';
+import { PostgresFloorRepository } from './postgres-floor-repository.ts';
+import type { FloorSection,FloorArea,FloorTablePosition } from './floor.ts';
+
+const connectionString=process.env.TEST_DATABASE_URL;
+test('PostgreSQL floor layout and waiter assignment are scoped, versioned and audited',{
+ skip:!connectionString?'Set TEST_DATABASE_URL to an explicitly designated disposable test database.':false,
+},async()=>{
+ const url=new URL(connectionString!);
+ const dbName=url.pathname.replace(/^\/+/, '');
+ const host=url.hostname.replace(/^\[|\]$/g,'').toLowerCase();
+ const loopback=host==='localhost'||(isIP(host)===4&&Number(host.split('.')[0])===127)||(isIP(host)===6&&host==='::1');
+ if(!loopback)throw new Error('Refusing to run against a non-loopback database host.');
+ if(!/(^|[_-])test($|[_-])/i.test(dbName))throw new Error('Refusing to run against a database not explicitly named as a test database.');
+ const pool=new Pool({connectionString,max:1,connectionTimeoutMillis:5000});
+ const client=await pool.connect();
+ await client.query('BEGIN');
+ let sequence=0;
+ const query=async<R extends QueryResultRow=QueryResultRow>(sql:string,values:readonly unknown[]=[])=>
+  await client.query(sql,[...values]) as QueryResult<R>;
+ const database:Database={
+  query,
+  async transaction<T>(work:(tx:SqlExecutor)=>Promise<T>):Promise<T>{
+   const name='floor_test_'+(++sequence);
+   await client.query('SAVEPOINT '+name);
+   try{const value=await work({query});await client.query('RELEASE SAVEPOINT '+name);return value;}
+   catch(error){await client.query('ROLLBACK TO SAVEPOINT '+name);await client.query('RELEASE SAVEPOINT '+name);throw error;}
+  },
+  async close(){try{await client.query('ROLLBACK');}finally{client.release();await pool.end();}},
+ };
+ try{
+  const tenantId=randomUUID(),outletId=randomUUID(),tableId=randomUUID();
+  const waiterId=randomUUID(),managerId=randomUUID(),sectionId=randomUUID(),areaId=randomUUID();
+  await database.query('INSERT INTO tenants (tenant_id,display_name) VALUES ($1,$2)',[tenantId,'Floor test '+tenantId]);
+  await database.query('INSERT INTO outlets (tenant_id,outlet_id,display_name) VALUES ($1,$2,$3)',[tenantId,outletId,'Floor test outlet']);
+  await database.query(`INSERT INTO service_units (tenant_id,outlet_id,service_unit_id,unit_type,display_name,status)
+   VALUES ($1,$2,$3,'TABLE','Floor test table','ACTIVE')`,[tenantId,outletId,tableId]);
+  for(const [accountId,role] of [[waiterId,'waiter'],[managerId,'manager']] as const){
+   await database.query(`INSERT INTO staff_accounts (tenant_id,account_id,email_normalized,password_hash)
+    VALUES ($1,$2,$3,'integration-test-hash')`,[tenantId,accountId,'floor-'+role+'-'+accountId+'@example.test']);
+   await database.query(`INSERT INTO staff_outlet_memberships (tenant_id,outlet_id,account_id,role,status)
+    VALUES ($1,$2,$3,$4,'ACTIVE')`,[tenantId,outletId,accountId,role]);
+  }
+  const repository=new PostgresFloorRepository(database);
+  const section:FloorSection={sectionId,name:'Main',sortOrder:0,active:true};
+  const area:FloorArea={areaId,sectionId,name:'Dining',levelName:'MAIN',sortOrder:0,active:true};
+  const position:FloorTablePosition={serviceUnitId:tableId,areaId,x:100,y:100,width:800,height:800,rotationDegrees:0,sortOrder:0};
+  const saved=await repository.saveLayout({tenantId,outletId,actorAccountId:managerId,expectedLayoutVersion:1,
+   sections:[section],areas:[area],tables:[position],changedAt:new Date()});
+  assert.ok(saved);
+  assert.equal(saved.layoutVersion,2);
+  const assignmentVersion=await repository.replaceSectionWaiters({tenantId,outletId,sectionId,
+   actorAccountId:managerId,expectedAssignmentVersion:1,waiterAccountIds:[waiterId],changedAt:new Date()});
+  assert.equal(assignmentVersion,2);
+  const layout=await repository.readLayout({tenantId,outletId,sectionIds:[sectionId]});
+  assert.equal(layout.tables.length,1);
+  assert.deepEqual(layout.assignments,[{sectionId,waiterAccountId:waiterId}]);
+  assert.equal(await repository.canAccessServiceUnit({tenantId,outletId,waiterAccountId:waiterId,serviceUnitId:tableId}),true);
+  assert.equal(await repository.canAccessServiceUnit({tenantId,outletId,waiterAccountId:managerId,serviceUnitId:tableId}),false);
+  await assert.rejects(()=>repository.saveLayout({tenantId,outletId,actorAccountId:managerId,expectedLayoutVersion:2,
+   sections:[section],areas:[area],tables:[{...position,x:120}],changedAt:new Date()}),{code:'CONFLICT_STATE'});
+  const events=await database.query<{count:string}>(`SELECT count(*)::text AS count FROM floor_management_events
+   WHERE tenant_id=$1 AND outlet_id=$2`,[tenantId,outletId]);
+  assert.equal(Number(events.rows[0]?.count),2);
+ }finally{await database.close();}
+});

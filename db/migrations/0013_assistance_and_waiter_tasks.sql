@@ -48,7 +48,7 @@ CREATE TABLE assistance_requests (
   CONSTRAINT assistance_requests_resolved_after_created CHECK (resolved_at IS NULL OR resolved_at >= created_at),
   CONSTRAINT assistance_requests_ack_actor_fk
     FOREIGN KEY (tenant_id, acknowledged_by_account_id)
-    REFERENCES staff_accounts (tenant_id, account_id) ON DELETE RESTRICT,
+    REFERENCES staff_outlet_memberships (tenant_id, outlet_id, account_id) ON DELETE RESTRICT,
   CONSTRAINT assistance_requests_resolve_actor_fk
     FOREIGN KEY (tenant_id, resolved_by_account_id)
     REFERENCES staff_accounts (tenant_id, account_id) ON DELETE RESTRICT
@@ -132,6 +132,91 @@ CREATE TABLE waiter_tasks (
 
 CREATE UNIQUE INDEX waiter_tasks_one_per_source_idx
   ON waiter_tasks (tenant_id, outlet_id, source_type, source_id);
+
+-- Append-only operational history; current-state rows are optimized for queues.
+CREATE TABLE assistance_request_events (
+  tenant_id UUID NOT NULL,
+  outlet_id UUID NOT NULL,
+  event_id UUID NOT NULL DEFAULT gen_random_uuid(),
+  request_id UUID NOT NULL,
+  actor_type TEXT NOT NULL,
+  actor_account_id UUID,
+  event_type TEXT NOT NULL,
+  previous_status TEXT,
+  next_status TEXT NOT NULL,
+  occurred_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT assistance_request_events_pkey PRIMARY KEY (tenant_id, outlet_id, event_id),
+  CONSTRAINT assistance_request_events_request_fk
+    FOREIGN KEY (tenant_id, outlet_id, request_id)
+    REFERENCES assistance_requests (tenant_id, outlet_id, request_id) ON DELETE RESTRICT,
+  CONSTRAINT assistance_request_events_actor_type_check
+    CHECK (actor_type IN ('GUEST', 'STAFF', 'SYSTEM')),
+  CONSTRAINT assistance_request_events_actor_check
+    CHECK ((actor_type = 'STAFF' AND actor_account_id IS NOT NULL)
+      OR (actor_type <> 'STAFF' AND actor_account_id IS NULL)),
+  CONSTRAINT assistance_request_events_staff_fk
+    FOREIGN KEY (tenant_id, outlet_id, actor_account_id)
+    REFERENCES staff_outlet_memberships (tenant_id, outlet_id, account_id) ON DELETE RESTRICT,
+  CONSTRAINT assistance_request_events_type_check
+    CHECK (event_type IN ('CREATED', 'ACKNOWLEDGED', 'RESOLVED')),
+  CONSTRAINT assistance_request_events_status_check
+    CHECK (next_status IN ('OPEN', 'ACKNOWLEDGED', 'RESOLVED'))
+);
+
+CREATE TABLE waiter_task_events (
+  tenant_id UUID NOT NULL,
+  outlet_id UUID NOT NULL,
+  event_id UUID NOT NULL DEFAULT gen_random_uuid(),
+  task_id UUID NOT NULL,
+  actor_type TEXT NOT NULL,
+  actor_account_id UUID,
+  event_type TEXT NOT NULL,
+  previous_status TEXT,
+  next_status TEXT NOT NULL,
+  occurred_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT waiter_task_events_pkey PRIMARY KEY (tenant_id, outlet_id, event_id),
+  CONSTRAINT waiter_task_events_task_fk
+    FOREIGN KEY (tenant_id, outlet_id, task_id)
+    REFERENCES waiter_tasks (tenant_id, outlet_id, task_id) ON DELETE RESTRICT,
+  CONSTRAINT waiter_task_events_actor_type_check
+    CHECK (actor_type IN ('STAFF', 'SYSTEM')),
+  CONSTRAINT waiter_task_events_actor_check
+    CHECK ((actor_type = 'STAFF' AND actor_account_id IS NOT NULL)
+      OR (actor_type = 'SYSTEM' AND actor_account_id IS NULL)),
+  CONSTRAINT waiter_task_events_staff_fk
+    FOREIGN KEY (tenant_id, outlet_id, actor_account_id)
+    REFERENCES staff_outlet_memberships (tenant_id, outlet_id, account_id) ON DELETE RESTRICT,
+  CONSTRAINT waiter_task_events_type_check
+    CHECK (event_type IN ('CREATED', 'CONFIRMED', 'DONE', 'CANCELLED')),
+  CONSTRAINT waiter_task_events_status_check
+    CHECK (next_status IN ('OPEN', 'CONFIRMED', 'DONE', 'CANCELLED'))
+);
+
+CREATE FUNCTION reject_assistance_task_history_mutation()
+RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+  RAISE EXCEPTION 'assistance and waiter task history is append-only'
+    USING ERRCODE = '55000';
+END;
+$;
+
+CREATE TRIGGER assistance_request_events_no_mutation
+  BEFORE UPDATE OR DELETE ON assistance_request_events
+  FOR EACH ROW EXECUTE FUNCTION reject_assistance_task_history_mutation();
+CREATE TRIGGER assistance_request_events_no_truncate
+  BEFORE TRUNCATE ON assistance_request_events
+  FOR EACH STATEMENT EXECUTE FUNCTION reject_assistance_task_history_mutation();
+CREATE TRIGGER waiter_task_events_no_mutation
+  BEFORE UPDATE OR DELETE ON waiter_task_events
+  FOR EACH ROW EXECUTE FUNCTION reject_assistance_task_history_mutation();
+CREATE TRIGGER waiter_task_events_no_truncate
+  BEFORE TRUNCATE ON waiter_task_events
+  FOR EACH STATEMENT EXECUTE FUNCTION reject_assistance_task_history_mutation();
+
+CREATE INDEX assistance_request_events_history_idx
+  ON assistance_request_events (tenant_id, outlet_id, request_id, occurred_at, event_id);
+CREATE INDEX waiter_task_events_history_idx
+  ON waiter_task_events (tenant_id, outlet_id, task_id, occurred_at, event_id);
 
 CREATE INDEX waiter_tasks_open_queue_idx
   ON waiter_tasks (tenant_id, outlet_id, status, created_at, task_id);

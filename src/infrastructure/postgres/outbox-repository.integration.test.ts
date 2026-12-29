@@ -66,6 +66,17 @@ test('PostgresOutboxRepository live PostgreSQL integration', {
     }));
   }
 
+  async function cleanupScope(scope: { tenantId: string; outletId: string }): Promise<void> {
+    await database.query('DELETE FROM outbox_events WHERE tenant_id = $1 AND outlet_id = $2', [
+      scope.tenantId, scope.outletId,
+    ]);
+    await database.query('DELETE FROM outlets WHERE tenant_id = $1 AND outlet_id = $2', [
+      scope.tenantId, scope.outletId,
+    ]);
+    await database.query('DELETE FROM tenants WHERE tenant_id = $1', [scope.tenantId]);
+    tenantIds.delete(scope.tenantId);
+  }
+
   async function cleanup(): Promise<void> {
     for (const tenantId of tenantIds) {
       await database.query('DELETE FROM outbox_events WHERE tenant_id = $1', [tenantId]);
@@ -75,8 +86,9 @@ test('PostgresOutboxRepository live PostgreSQL integration', {
   }
 
   try {
-    await t.test('append commits with producer work and rolls back with the producer transaction', async () => {
+    await t.test('append commits with producer work and rolls back with the producer transaction', async (t) => {
       const scope = await createScope('atomicity');
+      t.after(() => cleanupScope(scope));
       const committed = await append(scope);
       const persisted = await database.query<{ event_id: string }>(
         'SELECT event_id FROM outbox_events WHERE tenant_id = $1 AND event_id = $2',
@@ -106,8 +118,9 @@ test('PostgresOutboxRepository live PostgreSQL integration', {
       assert.equal(absent.rowCount, 0);
     });
 
-    await t.test('claims aggregate events in sequence and holds later events until earlier delivery', async () => {
+    await t.test('claims aggregate events in sequence and holds later events until earlier delivery', async (t) => {
       const scope = await createScope('aggregate-order');
+      t.after(() => cleanupScope(scope));
       const aggregateId = randomUUID();
       const first = await append(scope, aggregateId, 1);
       const second = await append(scope, aggregateId, 2);
@@ -137,8 +150,9 @@ test('PostgresOutboxRepository live PostgreSQL integration', {
       assert.deepEqual(secondClaim.map((event) => event.eventId), [second.eventId]);
     });
 
-    await t.test('concurrent workers receive distinct claims for independent aggregate heads', async () => {
+    await t.test('concurrent workers receive distinct claims for independent aggregate heads', async (t) => {
       const scope = await createScope('parallel-claims');
+      t.after(() => cleanupScope(scope));
       const first = await append(scope);
       const second = await append(scope);
       const claimTime = new Date(Date.now() + 1_000);
@@ -154,8 +168,9 @@ test('PostgresOutboxRepository live PostgreSQL integration', {
       assert.notEqual(workerA[0]?.claimToken, workerB[0]?.claimToken);
     });
 
-    await t.test('expired leases can be reclaimed and stale claim tokens cannot complete delivery', async () => {
+    await t.test('expired leases can be reclaimed and stale claim tokens cannot complete delivery', async (t) => {
       const scope = await createScope('lease-expiry');
+      t.after(() => cleanupScope(scope));
       const event = await append(scope);
       const claimTime = new Date(Date.now() + 1_000);
       const firstClaim = await repository.claimDue({
@@ -183,8 +198,9 @@ test('PostgresOutboxRepository live PostgreSQL integration', {
       }), true);
     });
 
-    await t.test('records retryable and terminal failures, then supports scoped manual redelivery', async () => {
+    await t.test('records retryable and terminal failures, then supports scoped manual redelivery', async (t) => {
       const scope = await createScope('failure-redelivery');
+      t.after(() => cleanupScope(scope));
       const event = await append(scope);
       const claimTime = new Date(Date.now() + 1_000);
       const firstClaim = await repository.claimDue({

@@ -27,6 +27,10 @@ export class PostgresFloorDashboardReadPort implements FloorDashboardReadPort{
    `SELECT count(*)::bigint AS count FROM floor_table_positions p
     JOIN service_units u ON u.tenant_id=p.tenant_id AND u.outlet_id=p.outlet_id
       AND u.service_unit_id=p.service_unit_id AND u.status='ACTIVE'
+    JOIN floor_areas a ON a.tenant_id=p.tenant_id AND a.outlet_id=p.outlet_id
+      AND a.area_id=p.area_id AND a.active=TRUE
+    JOIN floor_sections s ON s.tenant_id=a.tenant_id AND s.outlet_id=a.outlet_id
+      AND s.section_id=a.section_id AND s.active=TRUE
     WHERE p.tenant_id=$1 AND p.outlet_id=$2`,scope,'configured table count')});
  }
 }
@@ -34,8 +38,10 @@ export class PostgresFloorDashboardReadPort implements FloorDashboardReadPort{
 export class PostgresTablesDashboardReadPort implements TablesDashboardReadPort{
  async readCounts(scope:DashboardOutletScope,executor:SqlExecutor){
   return Object.freeze({activeGuestSessions:await scalar(executor,
-   `SELECT count(*)::bigint AS count FROM service_unit_sessions
-    WHERE tenant_id=$1 AND outlet_id=$2 AND status='OPEN'`,scope,'active guest session count')});
+   `SELECT count(*)::bigint AS count FROM service_unit_sessions ss
+    JOIN service_units u ON u.tenant_id=ss.tenant_id AND u.outlet_id=ss.outlet_id
+      AND u.service_unit_id=ss.service_unit_id AND u.status='ACTIVE'
+    WHERE ss.tenant_id=$1 AND ss.outlet_id=$2 AND ss.status='OPEN'`,scope,'active guest session count')});
  }
 }
 /** Reads only order-owned records; no totals are described as paid revenue. */

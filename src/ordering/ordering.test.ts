@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { OrderingService, type CustomerOrder, type OrderLine, type OrderRepository, type OrderScope } from './ordering.ts';
 import { CatalogService, type CatalogRepository, type MenuCategory, type MenuItem, type CustomizationGroup } from '../catalog/catalog.ts';
-import type { GuestContext } from '../shared-kernel/request-context.ts';
+import type { GuestContext, StaffContext } from '../shared-kernel/request-context.ts';
 import { ApplicationError } from '../shared-kernel/errors.ts';
 
 const guest: GuestContext = {
@@ -118,6 +118,28 @@ class FakeOrderRepository implements OrderRepository {
       ...current, status: 'CANCELLED', version: current.version + 1,
       lines: Object.freeze(current.lines.map((line) => Object.freeze({ ...line, status: 'CANCELLED' as const }))),
       updatedAt: input.cancelledAt,
+    });
+    this.orders.set(updated.orderId, updated);
+    return updated;
+  }
+
+  async serveLine(input: {
+    tenantId: string; outletId: string; orderId: string; lineId: string;
+    actorAccountId: string; actorRole: 'waiter' | 'manager' | 'owner';
+    clientRequestId: string; servedAt: Date;
+  }): Promise<CustomerOrder | null> {
+    const current = this.orders.get(input.orderId);
+    if (!current || current.tenantId !== input.tenantId || current.outletId !== input.outletId) return null;
+    const line = current.lines.find((entry) => entry.lineId === input.lineId);
+    if (!line) return null;
+    if (line.status === 'SERVED') return current;
+    if (line.status !== 'READY') throw new ApplicationError('CONFLICT_STATE', 'Only a READY order line can be served.');
+    const updated: CustomerOrder = Object.freeze({
+      ...current,
+      version: current.version + 1,
+      lines: Object.freeze(current.lines.map((entry) =>
+        entry.lineId === input.lineId ? Object.freeze({ ...entry, status: 'SERVED' as const }) : entry)),
+      updatedAt: input.servedAt,
     });
     this.orders.set(updated.orderId, updated);
     return updated;
@@ -280,4 +302,38 @@ test('validates IDs and returns not-found for unknown orders', async () => {
   const { service } = setup();
   await expectError(service.getOwn(guest, ''), 'VALIDATION_FAILED');
   await expectError(service.getOwn(guest, 'unknown'), 'NOT_FOUND');
+});
+
+const waiterContext: StaffContext = {
+  actorType: 'STAFF', accountId: 'waiter-a', tenantId: 'tenant-a', outletId: 'outlet-a',
+  role: 'waiter', permissions: ['line:serve'], sessionId: 'staff-session-a',
+  shiftId: 'shift-a', verifiedAt: 1767000000000,
+  deviceVerification: 'VERIFIED', networkVerification: 'NOT_REQUIRED', contextVersion: 1,
+};
+
+test('serving fails closed until a verified table-scope authorizer is supplied', async () => {
+  const { orders, service } = setup();
+  const draft = await service.createDraft(guest);
+  const withLine = await service.addLine(guest, draft.orderId, {
+    itemId: 'item-a', quantity: 1, customizations: [{ groupId: 'portion', optionIds: ['half'] }],
+  });
+  await service.submit(guest, draft.orderId);
+  const submitted = orders.orders.get(draft.orderId)!;
+  orders.orders.set(draft.orderId, Object.freeze({
+    ...submitted,
+    lines: Object.freeze(submitted.lines.map((line) => Object.freeze({ ...line, status: 'READY' as const }))),
+  }));
+  await expectError(service.serveLine(waiterContext, draft.orderId, withLine.lines[0].lineId,
+    '11111111-1111-4111-8111-111111111111'), 'FORBIDDEN');
+});
+
+test('serving requires line:serve and a positive table-scope decision', async () => {
+  const { orders, catalogRepository } = setup();
+  const service = new OrderingService(orders, new CatalogService(catalogRepository),
+    () => new Date('2026-01-01T00:00:00.000Z'),
+    async (_context, orderId, lineId) => orderId === 'expected-order' && lineId === 'expected-line');
+  await expectError(service.serveLine({ ...waiterContext, permissions: [] },
+    'expected-order', 'expected-line', '11111111-1111-4111-8111-111111111111'), 'FORBIDDEN');
+  await expectError(service.serveLine(waiterContext,
+    'other-order', 'other-line', '11111111-1111-4111-8111-111111111111'), 'FORBIDDEN');
 });

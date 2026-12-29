@@ -26,7 +26,7 @@ function requiredText(value: unknown, field: string, maximum = 64): string {
 
 function timestamp(value: unknown): string {
   if (typeof value !== 'string'
-    || !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$/.test(value)) {
+    || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) {
     throw new ApplicationError('VALIDATION_FAILED', 'Ticket transition timestamp must be a UTC ISO timestamp.');
   }
   const parsed = new Date(value);

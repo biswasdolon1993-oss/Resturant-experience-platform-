@@ -38,7 +38,7 @@ function positiveInteger(value: unknown, field: string): number {
 
 function databaseSequence(value: unknown): number {
   const parsed = typeof value === 'number' ? value
-    : typeof value === 'string' && /^\\d+$/.test(value) ? Number(value) : NaN;
+    : typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : NaN;
   if (!Number.isSafeInteger(parsed) || parsed < 0) {
     throw new ApplicationError('INTERNAL', 'Database returned an invalid consumer sequence offset.');
   }

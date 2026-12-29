@@ -100,14 +100,21 @@ export class PostgresFloorRepository implements FloorRepository {
      [input.tenantId,input.outletId,ids]);
     if(validUnits.rows.length!==ids.length)throw new ApplicationError('VALIDATION_FAILED','Every positioned service unit must be active in this outlet.');
    }
-   const current=await tx.query<TableRow & {has_open_session:boolean;section_id:string}>(
+   await tx.query(
+    `SELECT u.service_unit_id FROM service_units u
+     JOIN floor_table_positions p ON p.tenant_id=u.tenant_id AND p.outlet_id=u.outlet_id
+       AND p.service_unit_id=u.service_unit_id
+     WHERE u.tenant_id=$1 AND u.outlet_id=$2 ORDER BY u.service_unit_id FOR UPDATE OF u`,
+    [input.tenantId,input.outletId]);
+   const current=await tx.query<TableRow & {has_open_session:boolean;section_id:string;area_active:boolean;section_active:boolean}>(
     `SELECT p.service_unit_id,p.area_id,p.x,p.y,p.width,p.height,p.rotation_degrees,p.sort_order,
-      a.section_id,
+      a.section_id,a.active AS area_active,s.active AS section_active,
       EXISTS(SELECT 1 FROM service_unit_sessions s WHERE s.tenant_id=p.tenant_id AND s.outlet_id=p.outlet_id
        AND s.service_unit_id=p.service_unit_id AND s.status='OPEN') AS has_open_session
      FROM floor_table_positions p JOIN floor_areas a
        ON a.tenant_id=p.tenant_id AND a.outlet_id=p.outlet_id AND a.area_id=p.area_id
-     WHERE p.tenant_id=$1 AND p.outlet_id=$2 FOR UPDATE OF p,a`,
+     JOIN floor_sections s ON s.tenant_id=a.tenant_id AND s.outlet_id=a.outlet_id AND s.section_id=a.section_id
+     WHERE p.tenant_id=$1 AND p.outlet_id=$2 FOR UPDATE OF p,a,s`,
     [input.tenantId,input.outletId]);
    const next=new Map(input.tables.map(t=>[t.serviceUnitId,t]));
    const nextAreas=new Map(input.areas.map(a=>[a.areaId,a]));
@@ -115,7 +122,9 @@ export class PostgresFloorRepository implements FloorRepository {
     if(!old.has_open_session)continue;
     const n=next.get(old.service_unit_id);
     const nextArea=n?nextAreas.get(n.areaId):undefined;
-    if(!n||!nextArea||n.areaId!==old.area_id||nextArea.sectionId!==old.section_id
+    const nextSection=input.sections.find(s=>s.sectionId===nextArea?.sectionId);
+    if(!n||!nextArea||!nextSection||!nextArea.active||!nextSection.active
+      ||n.areaId!==old.area_id||nextArea.sectionId!==old.section_id
       ||n.x!==old.x||n.y!==old.y||n.width!==old.width||n.height!==old.height
       ||n.rotationDegrees!==old.rotation_degrees){
       throw new ApplicationError('CONFLICT_STATE','A table with an active guest session cannot be moved or removed.');

@@ -28,7 +28,7 @@ Status: Draft for Batch 1. Companion to `FOUNDATION.md`. Decision status tags fo
 | `waiter-tasks` | Waiter task records, recommendation records, sources (rule-based or AI-recommended), confirmation, rejection, completion. | Tasks, recommendation records and their history. |
 | `entertainment` | Mini-game sessions and results for guests. No operational data. | Game sessions. |
 | `dashboards` | Read-only aggregates and views for managers and owners. | Nothing (reads only). |
-| `floor` | Dining-area and table layout (areas, positions), waiter section assignments, layout and assignment version counters, per-table display projections derived from source records (§6.9), and a sanitized per-table change log. Layout and assignment changes are human actions. | Areas, table positions, section assignments, versions, display projections (derived, rebuildable, never authority), change-log entries. |
+| `floor` | Dining-area and table layout (areas, positions), many-to-many waiter section assignments, layout and assignment versions, and read-time display status derived through source-module read ports. Layout and assignment changes are human actions. | Areas, table positions, section assignments, versions, append-only layout/assignment change records. |
 | `audit` | Append-only record of state-changing actions and AI invocations. | Audit records. |
 | `realtime` | Connection management and fan-out of selected events to authorized clients. | Connection registry (in memory). |
 | `ai` | AI gateway: Central AI Manager, specialist agents, adapters, context contracts, validation of agent output, fallback policy. | AI invocation metadata only (via `audit`). |
@@ -462,19 +462,18 @@ SUBMITTED ──► IN_PREPARATION ──► READY ──► SERVED
 - **[Decided safety requirement]:** a table session ending never silently removes an unresolved assistance request (§6.5).
 - **[Proposed, O-39]:** the projection and version model: the per-table projection revision, the source watermark and consistency rules, the floor snapshot digest, layout and assignment change signals, and the sanitized change log.
 - **[Proposed]:** the sanitized assistance summary in the map and inspection, which floor scope grants (see below). It awaits owner confirmation. O-43 covers only full request detail, not the summary.
-- **[Open]:** status precedence and waiting duration (O-33), confirmed physical occupancy (O-34), layout geometry (O-35), the section-assignment model (O-36), change-log length and retention (O-40), the policy for unresolved requests after a session ends (O-42), and the permission for full assistance detail (O-43).
+- **[Open]:** waiting duration (O-33), confirmed physical occupancy (O-34), change-log length and retention (O-40), the policy for unresolved requests after a session ends (O-42), and the permission for full assistance detail (O-43).
 
 Nothing in an open or proposed part is approved by this document. Implementation must not assume a choice for any open item.
 
 **[Decided] Model and scope.** The floor map combines layout configuration owned by `floor` with a display status for each table. Layout is configuration. Display status is a projection of authoritative records. It is never a source of truth and is never accepted as input to any command. Waiters see the tables in their assigned sections (`floor:read:assigned`). Managers and owners see every table in the restaurant (`floor:read:all`). A table outside the viewer's scope is never sent to that client, not even as a placeholder. Display status is computed without any AI dependency.
 
-**[Proposed, O-39] Projection and derivation inputs.**
-- `floor` subscribes to the event contracts of `tables`, `ordering`, `assistance` and `waiter-tasks` (§3.2). Each applied event names one table as a trigger. Its payload is not used to compute status.
-- For that table, `floor` recomputes the projection inside its own transaction (T5, §3.4). It reads current committed state through the owning modules' read-query interfaces: the active table session, order lines and their states, every `OPEN` or `ACKNOWLEDGED` assistance request for the table across all sessions (whichever session created it), and the timestamps needed for waiting duration.
-- Because each recomputation reads current committed state, the projection converges to the source state after the last applied trigger for a table, whatever order triggers from different aggregates are applied in. Delivery order does not need to be preserved across aggregates.
-- A recomputation that yields identical content changes nothing and does not advance the projection revision.
-- A reconciliation check [Proposed] rebuilds sampled projections from source reads and records any difference as a defect.
-- The alternative of computing status on every read, with no stored projection, is the other option under O-39 and remains open.
+**[Decided] Read-time derivation and source consistency (O-39).**
+- The MVP computes table display status on each floor-map read; it does not persist a status projection or maintain per-table projection revisions.
+- `floor` obtains active guest sessions from the `tables` read port, line states from the `ordering` read port, and unresolved assistance summaries from the `assistance` read port. It does not query those modules' tables directly.
+- The composite reader executes these source reads inside one PostgreSQL `REPEATABLE READ READ ONLY` transaction. The captured map therefore uses one consistent database snapshot.
+- The source payload is used only to derive the read response. Display status is never accepted by a command and never written back as operational authority.
+- Layout and assignment versions remain independent counters. A map refetch returns both versions and the capture time. Realtime fan-out and projection change events are deferred; clients refetch after reconnect or on their normal refresh cycle.
 
 **[Proposed, O-39] Consistency of a recomputation.** Multiple module reads must not produce a torn projection, meaning one that mixes source states from different moments.
 - Each recomputation reads all of its sources within one database read snapshot. The session, lines, assistance requests and timestamps come from one consistent state. Separate reads at different times are not allowed.
@@ -488,7 +487,7 @@ Nothing in an open or proposed part is approved by this document. Implementation
 
 A guest session does not prove that guests are seated. A session can begin before anyone sits down, and it can stay open after guests leave. Until O-34 is decided, no tile, label, field or inspection output may state that a table is occupied or that guests are seated. Labels say "guest session active" or "no active session".
 
-**[Open precedence, O-33] Display status rules.** The rules are evaluated in order, and the first match is the display status. The order of rules 2 and 3 is a proposal and is not approved.
+**[Decided, O-33] Display status rules.** The rules are evaluated in order, and the first match is the display status. Rule 2 intentionally precedes rule 3, so a partly served table remains pending service.
 
 | Priority | Condition, derived from source state | Display status | Colour |
 |---|---|---|---|
@@ -498,7 +497,7 @@ A guest session does not prove that guests are seated. A session can begin befor
 | 4 | An active guest session exists, with no non-cancelled line | `SESSION_NO_ORDER` | GRAY, labelled "guest session active, no order" |
 | 5 | No active guest session | `NO_ACTIVE_SESSION` | GRAY, labelled "no active session" |
 
-- Rule 2 placed before rule 3 means that a partly served table shows as pending service. That precedence is a proposed rule, and it is open for approval (O-33).
+- Rule 2 placed before rule 3 means that a partly served table shows as pending service.
 - **Green means food served.** `FOOD_SERVED` means that every non-cancelled line has the line state `SERVED`. It does not show that guests are eating. No eating state is modeled in the MVP, and none is proposed here.
 - Rule 1 can apply to a table with no active session, because of the unresolved-request rule in §6.5. Until O-42 is decided, that consequence stands.
 - **Grey states.** `SESSION_NO_ORDER` and `NO_ACTIVE_SESSION` are both GRAY, so colour alone cannot tell them apart. Each has its own label, and `SESSION_NO_ORDER` also carries a session marker that `NO_ACTIVE_SESSION` does not. The exact visual treatment is a client design choice and is not a decided rule.
@@ -546,7 +545,7 @@ A guest session does not prove that guests are seated. A session can begin befor
 - **Decided core:** whether a guest session is active (never guest identity), the display status, and order lines with their states.
 - **[Proposed]:** the sanitized assistance summary (above). It awaits owner confirmation.
 - **[Proposed, O-40]:** recent change-log entries. Their number and retention are **[Open] O-40**.
-- **[Open] O-36:** the assigned waiter.
+- **[Decided]:** the active waiter account IDs assigned to the table's section are available through the floor layout's section-assignment data.
 - **[Open] O-33:** the waiting duration.
 - **[Open] O-43:** full assistance-request detail. It is not part of inspection.
 
@@ -560,19 +559,19 @@ Until an Open field is decided, it is not returned. No unresolved field is prese
 
 ### 6.10 Floor layout and section assignment
 
-**Status labels.** [Decided]: managers and owners hold layout and assignment authority, human changes only, versioned saves and the active-session removal rule. [Proposed, O-39]: the change signals in §6.9. [Open]: the geometry model (O-35) and the section-assignment model (O-36).
+**Status labels.** [Decided]: managers and owners hold layout and assignment authority, human changes only, versioned saves, the active-session removal rule, normalized canvas geometry (O-35), and many-to-many section assignments (O-36). Realtime change signals remain deferred.
 
-- Managers and owners configure dining areas and table positions in the layout editor (`floor:layout:write`). Where a property has several floors or levels, areas can be assigned to a level. The geometry model is open (O-35).
+- Managers and owners configure dining areas and table positions in the layout editor (`floor:layout:write`). Geometry uses a normalized 0–10000 canvas: `x` and `y` are the top-left origin, width and height are positive canvas units, and rotation is limited to 0/90/180/270 degrees. `level_name` is a display label, not a physical-floor model. These values are not physical measurements.
 - Layout is versioned by `layoutVersion` (§6.9). Each save names the `layoutVersion` it was based on. A save against an older version returns `CONFLICT_STATE`. The editor then shows the current layout and keeps the user's draft locally until they resubmit.
 - A table with an active guest session cannot be removed or moved to another area until its session has ended (`table:session:end`). Removing a table never deletes its orders, and it does not resolve or delete its assistance requests (§6.5).
-- Section assignment (`floor:assignment:write`, managers and owners) links sections to waiters, and it advances `assignmentVersion`. Assignments define each waiter's scope in §6.9. The assignment model is open (O-36).
-- A committed layout save emits `FloorLayoutChanged`, and a committed assignment change emits `FloorAssignmentChanged` (§6.9).
+- Section assignment (`floor:assignment:write`, managers and owners) is many-to-many: each section may have multiple waiters, and each waiter may serve multiple sections. A table's scope comes from its area's section. Only active waiter memberships in the same outlet may be assigned. Assignment changes advance `assignmentVersion`. No primary waiter, per-table override or handoff behavior is modeled.
+- Each successful layout save and section-assignment replacement writes an append-only `floor_management_events` record. Realtime events are deferred; clients refetch to observe changes.
 - AI holds no layout or assignment authority. A suggestion may name a table, but assigning a waiter to a section is always a human change.
 - Every layout and assignment change is audited with actor, previous and new version, and time.
 
 ### 6.11 Next-table recommendation and urgency order
 
-**Status labels.** [Decided]: Waiter Assistant AI may propose a next table, the waiter sees it beside a deterministic list, and humans confirm. [Proposed, O-41, pending owner confirmation]: the `TASK` and `FOCUS` recommendation kinds and the `FOCUS` acceptance rule. [Open, O-33]: the precedence in the urgency order.
+**Status labels.** [Decided]: Waiter Assistant AI may propose a next table, the waiter sees it beside a deterministic list, and humans confirm. [Proposed, O-41, pending owner confirmation]: the `TASK` and `FOCUS` recommendation kinds and the `FOCUS` acceptance rule. Waiting-duration ordering remains open under O-33.
 
 - Waiter Assistant AI (§4.4) receives the viewer's scope snapshot and may propose a `suggestNextTable` output. This is an output of the existing agent, not a new agent.
 - The waiter sees the suggestion beside the deterministic urgency list.

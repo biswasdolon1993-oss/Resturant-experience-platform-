@@ -79,7 +79,9 @@ function snapshotCopy(value: OrderSubmittedItemSnapshot): OrderSubmittedItemSnap
       groupName: requiredText(group.groupName, 'Customization group name'),
       optionIds: Object.freeze(group.optionIds.map((id) => requiredText(id, 'Customization option ID'))),
       optionNames: Object.freeze(group.optionNames.map((name) => requiredText(name, 'Customization option name'))),
-      priceDeltaMinorUnits: group.priceDeltaMinorUnits,
+      priceDeltaMinorUnits: Number.isSafeInteger(group.priceDeltaMinorUnits)
+        ? group.priceDeltaMinorUnits
+        : (() => { throw new ApplicationError('VALIDATION_FAILED', 'Customization price adjustment is invalid.'); })(),
     });
   });
   if (!Number.isSafeInteger(value.basePriceMinorUnits) || value.basePriceMinorUnits < 0) {
@@ -88,7 +90,9 @@ function snapshotCopy(value: OrderSubmittedItemSnapshot): OrderSubmittedItemSnap
   return Object.freeze({
     itemId: requiredText(value.itemId, 'Item ID'),
     itemName: requiredText(value.itemName, 'Item name'),
-    itemDescription: requiredText(value.itemDescription, 'Item description', 2000),
+    itemDescription: typeof value.itemDescription === 'string' && value.itemDescription.length <= 2000
+      ? value.itemDescription.trim()
+      : (() => { throw new ApplicationError('VALIDATION_FAILED', 'Item description is invalid.'); })(),
     basePriceMinorUnits: value.basePriceMinorUnits,
     customizations: Object.freeze(customizations),
   });

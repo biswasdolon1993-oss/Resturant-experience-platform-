@@ -17,11 +17,12 @@ export interface TicketStatusChangedEvent {
   readonly lineIds: readonly string[];
 }
 
-function requiredText(value: unknown, field: string, maximum = 64): string {
-  if (typeof value !== 'string' || value.trim().length === 0 || value.length > maximum) {
-    throw new ApplicationError('VALIDATION_FAILED', field + ' is invalid.');
+function requiredUuid(value: unknown, field: string): string {
+  if (typeof value !== 'string'
+    || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) {
+    throw new ApplicationError('VALIDATION_FAILED', field + ' must be a UUID.');
   }
-  return value.trim();
+  return value.toLowerCase();
 }
 
 function timestamp(value: unknown): string {
@@ -47,15 +48,15 @@ export function createTicketStatusChangedEvent(input: unknown): TicketStatusChan
     || !raw.lineIds.every((id) => typeof id === 'string' && id.trim().length > 0)) {
     throw new ApplicationError('VALIDATION_FAILED', 'TicketStatusChanged version, status or line IDs are invalid.');
   }
-  const lineIds = raw.lineIds.map((id) => requiredText(id, 'Order line ID'));
+  const lineIds = raw.lineIds.map((id) => requiredUuid(id, 'Order line ID'));
   if (new Set(lineIds).size !== lineIds.length) {
     throw new ApplicationError('VALIDATION_FAILED', 'TicketStatusChanged line IDs must be unique.');
   }
   return Object.freeze({
     schemaVersion: 1,
-    ticketId: requiredText(raw.ticketId, 'Ticket ID'),
-    orderId: requiredText(raw.orderId, 'Order ID'),
-    stationId: requiredText(raw.stationId, 'Kitchen station ID'),
+    ticketId: requiredUuid(raw.ticketId, 'Ticket ID'),
+    orderId: requiredUuid(raw.orderId, 'Order ID'),
+    stationId: requiredUuid(raw.stationId, 'Kitchen station ID'),
     status: raw.status as TicketStatusChangedStatus,
     occurredAt: timestamp(raw.occurredAt),
     lineIds: Object.freeze(lineIds),

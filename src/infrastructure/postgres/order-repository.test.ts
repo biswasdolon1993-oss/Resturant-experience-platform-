@@ -308,7 +308,7 @@ test('validates service-unit type and malformed scope before database access', a
 test('serveLine records one READY-to-SERVED audit and returns the updated order', async () => {
   const servedAt = new Date('2026-12-01T10:05:00.000Z');
   const db = route((sql) => {
-    if (/SELECT line\.status/.test(sql)) return result([{ status: 'READY' } as QueryResultRow]);
+    if (/SELECT line\.status/.test(sql)) return result([{ status: 'READY', service_unit_id: 'table-a' } as QueryResultRow]);
     if (/UPDATE order_lines SET status = 'SERVED'/.test(sql)) return result([{ line_id: 'line-a' } as QueryResultRow]);
     if (/INSERT INTO order_line_serving_audit/.test(sql)) return result([{ audit_id: 'audit-a' } as QueryResultRow]);
     if (/UPDATE customer_orders/.test(sql)) return result([{ order_id: 'order-a' } as QueryResultRow]);
@@ -338,7 +338,7 @@ test('serveLine records one READY-to-SERVED audit and returns the updated order'
 
 test('serveLine is idempotent for an already served line and does not write a second audit', async () => {
   const db = route((sql) => {
-    if (/SELECT line\.status/.test(sql)) return result([{ status: 'SERVED' } as QueryResultRow]);
+    if (/SELECT line\.status/.test(sql)) return result([{ status: 'SERVED', service_unit_id: 'table-a' } as QueryResultRow]);
     if (/FROM customer_orders/.test(sql)) return result([orderRow({
       status: 'SUBMITTED', version: '2', subtotal_minor_units: '38400',
       submitted_at: createdAt, updated_at: new Date('2026-12-01T10:05:00.000Z'),
@@ -379,6 +379,7 @@ test('serveLine rejects lines that are not READY', async () => {
       orderId: 'order-a', lineId: 'line-a',
       clientRequestId: '11111111-1111-4111-8111-111111111111',
       servedAt: new Date('2026-12-01T10:05:00.000Z'),
+      authorizeScope: async () => true,
     }),
     (error) => assertApplicationError(error, 'CONFLICT_STATE'),
   );

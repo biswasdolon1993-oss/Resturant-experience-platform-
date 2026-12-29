@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import type { QueryResultRow } from 'pg';
 import type { SqlExecutor } from './database.ts';
 import { ApplicationError } from '../../shared-kernel/errors.ts';
 import { createOrderSubmittedEvent } from '../../shared-kernel/events/order-submitted.ts';
-import { createKitchenTicket, type KitchenTicket } from '../../kitchen/kitchen.ts';
+import { createKitchenTicket, transitionKitchenTicket, type KitchenTicket, type KitchenTicketStatus } from '../../kitchen/kitchen.ts';
+import type { StaffContext } from '../../shared-kernel/request-context.ts';
+import { createTicketStatusChangedEvent } from '../../shared-kernel/events/ticket-status-changed.ts';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -105,4 +108,110 @@ export class PostgresKitchenTicketRepository {
 
     return Object.freeze(tickets);
   }
+
+  async transitionStatus(
+    transaction: SqlExecutor,
+    input: {
+      readonly context: StaffContext;
+      readonly ticketId: string;
+      readonly nextStatus: Extract<KitchenTicketStatus, 'IN_PREPARATION' | 'READY'>;
+      readonly occurredAt: string;
+      readonly authorizeStation: (
+        transaction: SqlExecutor,
+        context: StaffContext,
+        stationId: string,
+      ) => Promise<boolean>;
+    },
+  ): Promise<KitchenTicket> {
+    if (!transaction || typeof transaction.query !== 'function'
+      || typeof input?.authorizeStation !== 'function') {
+      throw new ApplicationError('VALIDATION_FAILED', 'A transaction and station-scope authorizer are required.');
+    }
+    const context = input.context;
+    if (context?.actorType !== 'STAFF'
+      || !['kitchen', 'manager', 'owner'].includes(context.role)
+      || !context.permissions.includes('ticket:status:update:station')) {
+      throw new ApplicationError('FORBIDDEN', 'Permission to update this kitchen ticket is required.');
+    }
+    const ticketId = requiredUuid(input.ticketId, 'Ticket ID');
+    const locked = await transaction.query<{
+      ticket_id: string; order_id: string; station_id: string; status: string;
+      queued_at: Date | string; started_at: Date | string | null;
+      ready_at: Date | string | null; cancelled_at: Date | string | null;
+      created_at: Date | string; updated_at: Date | string;
+    } & QueryResultRow>(
+      `SELECT ticket_id, order_id, station_id, status, queued_at, started_at,
+              ready_at, cancelled_at, created_at, updated_at
+       FROM kitchen_tickets
+       WHERE tenant_id = $1 AND outlet_id = $2 AND ticket_id = $3
+       FOR UPDATE`,
+      [context.tenantId, context.outletId, ticketId],
+    );
+    const row = locked.rows[0];
+    if (!row) throw new ApplicationError('NOT_FOUND', 'Kitchen ticket not found.');
+    if (!await input.authorizeStation(transaction, context, row.station_id)) {
+      throw new ApplicationError('FORBIDDEN', 'This kitchen station is outside the staff member\'s assigned scope.');
+    }
+    const lineResult = await transaction.query<{ line_id: string } & QueryResultRow>(
+      `SELECT line_id FROM kitchen_ticket_items
+       WHERE tenant_id = $1 AND outlet_id = $2 AND ticket_id = $3
+       ORDER BY line_id`,
+      [context.tenantId, context.outletId, ticketId],
+    );
+    const current: KitchenTicket = {
+      ticketId: row.ticket_id,
+      tenantId: context.tenantId,
+      outletId: context.outletId,
+      orderId: row.order_id,
+      stationId: row.station_id,
+      status: row.status as KitchenTicketStatus,
+      createdAt: new Date(row.created_at).toISOString(),
+      updatedAt: new Date(row.updated_at).toISOString(),
+      startedAt: row.started_at === null ? null : new Date(row.started_at).toISOString(),
+      readyAt: row.ready_at === null ? null : new Date(row.ready_at).toISOString(),
+      cancelledAt: row.cancelled_at === null ? null : new Date(row.cancelled_at).toISOString(),
+      items: [],
+    };
+    const next = transitionKitchenTicket(
+      current,
+      input.nextStatus,
+      context.permissions,
+      input.occurredAt,
+    );
+    const updated = await transaction.query(
+      `UPDATE kitchen_tickets
+       SET status = $4, started_at = $5, ready_at = $6, updated_at = $7
+       WHERE tenant_id = $1 AND outlet_id = $2 AND ticket_id = $3
+         AND status = $8`,
+      [
+        context.tenantId, context.outletId, ticketId, next.status,
+        next.startedAt, next.readyAt, next.updatedAt, current.status,
+      ],
+    );
+    if (updated.rowCount !== 1) {
+      throw new ApplicationError('CONFLICT_STATE', 'Kitchen ticket changed before the transition could be saved.');
+    }
+    const event = createTicketStatusChangedEvent({
+      schemaVersion: 1,
+      ticketId,
+      orderId: row.order_id,
+      stationId: row.station_id,
+      status: next.status,
+      occurredAt: input.occurredAt,
+      lineIds: lineResult.rows.map((entry) => entry.line_id),
+    });
+    const sequence = next.status === 'IN_PREPARATION' ? 1 : 2;
+    await transaction.query(
+      `INSERT INTO outbox_events (
+         tenant_id, outlet_id, aggregate_type, aggregate_id, aggregate_sequence,
+         event_type, payload, created_at
+       ) VALUES ($1, $2, 'KITCHEN_TICKET', $3, $4, 'TicketStatusChanged', $5::jsonb, $6)`,
+      [
+        context.tenantId, context.outletId, ticketId, sequence,
+        JSON.stringify(event), input.occurredAt,
+      ],
+    );
+    return next;
+  }
+
 }

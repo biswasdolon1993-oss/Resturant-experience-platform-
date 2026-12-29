@@ -13,12 +13,12 @@ const navigation: { id: Section; subtitle: string; icon: string }[] = [
 ];
 
 const units = [
-  { name: 'Table 01', zone: 'Main hall', state: 'Served', tone: 'success', detail: 'Last order completed' },
-  { name: 'Table 02', zone: 'Main hall', state: 'Preparing', tone: 'warning', detail: 'Kitchen is preparing' },
-  { name: 'Table 03', zone: 'Window', state: 'Assistance', tone: 'danger', detail: 'Guest requested help' },
-  { name: 'Table 04', zone: 'Window', state: 'No active session', tone: 'idle', detail: 'No verified guest session' },
-  { name: 'Table 05', zone: 'Terrace', state: 'Guest session · No order', tone: 'idle', detail: 'Session active, no order yet' },
-  { name: 'Table 06', zone: 'Terrace', state: 'Preparing', tone: 'warning', detail: 'Kitchen is preparing' },
+  { name: 'Table 01', zone: 'Main hall', state: 'Served', tone: 'success', detail: 'Last order completed', session: 'No active guest session shown', order: 'Last order completed · ORD-2046', assistance: 'No open assistance request' },
+  { name: 'Table 02', zone: 'Main hall', state: 'Preparing', tone: 'warning', detail: 'Kitchen is preparing', session: 'Guest session active · illustrative', order: 'ORD-2048 · Preparing', assistance: 'No open assistance request' },
+  { name: 'Table 03', zone: 'Window', state: 'Assistance', tone: 'danger', detail: 'Guest requested help', session: 'Guest session active · illustrative', order: 'No active order confirmed', assistance: 'Help request awaiting staff response · illustrative' },
+  { name: 'Table 04', zone: 'Window', state: 'No active session', tone: 'idle', detail: 'No verified guest session', session: 'No verified guest session', order: 'No order recorded', assistance: 'No open assistance request' },
+  { name: 'Table 05', zone: 'Terrace', state: 'Guest session · No order', tone: 'idle', detail: 'Session active, no order yet', session: 'Guest session active · illustrative', order: 'No order submitted', assistance: 'No open assistance request' },
+  { name: 'Table 06', zone: 'Terrace', state: 'Preparing', tone: 'warning', detail: 'Kitchen is preparing', session: 'Guest session active · illustrative', order: 'ORD-2047 · Preparing', assistance: 'No open assistance request' },
 ];
 
 const orders = [
@@ -44,6 +44,7 @@ function Status({ tone, children }: { tone: string; children: string }) {
 export default function HomePage() {
   const [active, setActive] = useState<Section>('FLOOR');
   const [period, setPeriod] = useState('DAY');
+  const [selectedUnit, setSelectedUnit] = useState<(typeof units)[number] | null>(null);
 
   return (
     <div className="control-room-layout">
@@ -102,7 +103,41 @@ export default function HomePage() {
         {active === 'FLOOR' && (
           <div className="floor-content">
             <div className="floor-summary"><div><b>Service unit map</b><span>Illustrative states · Not connected to physical occupancy</span></div><div className="legend"><span><i className="dot-success" />Served</span><span><i className="dot-warning" />Preparing</span><span><i className="dot-danger" />Assistance</span><span><i className="dot-idle" />Idle / session</span></div></div>
-            <div className="unit-grid">{units.map((unit, index) => <article className={`unit-card ${unit.tone === 'danger' ? 'unit-card-assistance' : ''}`} key={unit.name}><div className="unit-top"><span className="unit-tag"><span>UNIT {String(index + 1).padStart(2, '0')}</span><small>TABLE</small></span><Status tone={unit.tone}>{unit.state}</Status></div><h3>{unit.name}</h3><p>{unit.zone}</p><div className="unit-foot">{unit.detail}</div></article>)}</div>
+            <div className="floor-plan-grid" aria-label="Illustrative restaurant floor plan">
+              {['Main hall', 'Window', 'Terrace'].map((zone, zoneIndex) => (
+                <section className={`floor-zone floor-zone-${zoneIndex + 1}`} key={zone}>
+                  <div className="floor-zone-heading"><span className="zone-marker" /><div><b>{zone}</b><small>{zoneIndex === 0 ? 'CENTRAL SERVICE' : zoneIndex === 1 ? 'WINDOW SEATING' : 'OPEN AIR SEATING'}</small></div></div>
+                  <div className="zone-unit-grid">
+                    {units.filter(unit => unit.zone === zone).map(unit => {
+                      const index = units.indexOf(unit);
+                      return (
+                        <button type="button" className={`unit-card unit-card-selectable ${unit.tone === 'danger' ? 'unit-card-assistance' : ''} ${selectedUnit?.name === unit.name ? 'unit-card-selected' : ''}`} key={unit.name} onClick={() => setSelectedUnit(unit)} aria-pressed={selectedUnit?.name === unit.name}>
+                          <div className="unit-top"><span className="unit-tag"><span>UNIT {String(index + 1).padStart(2, '0')}</span><small>TABLE</small></span><Status tone={unit.tone}>{unit.state}</Status></div>
+                          <h3>{unit.name}</h3><p>{unit.zone}</p><div className="unit-foot">{unit.detail}</div>
+                          <span className="unit-open-hint">VIEW DETAILS</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              ))}
+            </div>
+            {selectedUnit && (
+              <div className="detail-drawer-layer">
+                <button className="detail-drawer-scrim" type="button" aria-label="Close service unit details" onClick={() => setSelectedUnit(null)} />
+                <aside className="service-unit-drawer" role="dialog" aria-modal="true" aria-labelledby="unit-drawer-title">
+                  <div className="drawer-grabber" />
+                  <div className="drawer-heading"><div><p className="eyebrow gold">SERVICE UNIT DETAIL</p><h3 id="unit-drawer-title">{selectedUnit.name}</h3><span>{selectedUnit.zone} · UNIT {String(units.indexOf(selectedUnit) + 1).padStart(2, '0')}</span></div><button type="button" className="drawer-close" onClick={() => setSelectedUnit(null)} aria-label="Close details">×</button></div>
+                  <div className="drawer-status-row"><span className="eyebrow">CURRENT STATE</span><Status tone={selectedUnit.tone}>{selectedUnit.state}</Status></div>
+                  <div className="drawer-facts">
+                    <section><p className="eyebrow">GUEST SESSION</p><strong>{selectedUnit.session}</strong></section>
+                    <section><p className="eyebrow">ORDER STATUS</p><strong>{selectedUnit.order}</strong></section>
+                    <section><p className="eyebrow">ASSISTANCE</p><strong>{selectedUnit.assistance}</strong></section>
+                  </div>
+                  <p className="drawer-disclaimer">Illustrative preview only. These details are sample states, not live restaurant records or verified physical occupancy.</p>
+                </aside>
+              </div>
+            )}
           </div>
         )}
 

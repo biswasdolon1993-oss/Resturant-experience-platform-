@@ -234,8 +234,8 @@ export class PostgresOutboxRepository {
                  AND earlier.status <> 'DELIVERED'
              )
            ORDER BY event.next_attempt_at ASC, event.created_at ASC, event.event_id ASC
-           FOR UPDATE OF event SKIP LOCKED
            LIMIT $2
+           FOR UPDATE OF event SKIP LOCKED
          )
          UPDATE outbox_events AS claimed
          SET claim_token = gen_random_uuid(),

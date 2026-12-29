@@ -17,7 +17,7 @@ function context(role:'waiter'|'manager'|'owner', permissions:StaffContext['perm
   role,permissions,sessionId:'session',shiftId:'shift',verifiedAt:1,deviceVerification:'NOT_REQUIRED',
   networkVerification:'NOT_REQUIRED',contextVersion:1};
 }
-const empty:FloorLayout={layoutVersion:1,assignmentVersion:1,sections:[],areas:[],tables:[]};
+const empty:FloorLayout={layoutVersion:1,assignmentVersion:1,sections:[],areas:[],tables:[],assignments:[]};
 function fake(overrides:Partial<FloorRepository>={}):FloorRepository {
  return {
   readLayout:async()=>empty,saveLayout:async()=>empty,getAssignedSectionIds:async()=>[ids.section],

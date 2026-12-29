@@ -6,6 +6,11 @@ import { Pool } from 'pg';
 import type { QueryResult, QueryResultRow } from 'pg';
 import type { Database, SqlExecutor } from '../infrastructure/postgres/database.ts';
 import { PostgresFloorRepository } from './postgres-floor-repository.ts';
+import { CompositeManagerDashboardRepository } from '../dashboards/composite-manager-dashboard-repository.ts';
+import {
+ PostgresAssistanceDashboardReadPort,PostgresFloorDashboardReadPort,PostgresOrderDashboardReadPort,
+ PostgresTablesDashboardReadPort,PostgresWaiterTaskDashboardReadPort,
+} from '../infrastructure/postgres/dashboard-read-ports.ts';
 import type { FloorSection,FloorArea,FloorTablePosition } from './floor.ts';
 
 const connectionString=process.env.TEST_DATABASE_URL;
@@ -80,6 +85,16 @@ test('PostgreSQL floor layout and waiter assignment are scoped, versioned and au
    {tenantId,outletId,waiterAccountId:waiterId,serviceUnitId:tableId},tx));
   assert.equal(transactionScoped,true);
   assert.equal(await repository.canAccessServiceUnit({tenantId,outletId,waiterAccountId:managerId,serviceUnitId:tableId}),false);
+  const dashboard=new CompositeManagerDashboardRepository({
+   database,floor:new PostgresFloorDashboardReadPort(),tables:new PostgresTablesDashboardReadPort(),
+   orders:new PostgresOrderDashboardReadPort(),assistance:new PostgresAssistanceDashboardReadPort(),
+   tasks:new PostgresWaiterTaskDashboardReadPort(),
+  });
+  const overview=await dashboard.readSnapshot({tenantId,outletId,capturedAt:new Date()});
+  assert.deepEqual(overview.floor,{configuredTables:1,activeGuestSessions:1});
+  assert.deepEqual(overview.orders,{submittedOrders:0,submittedLines:0,preparingLines:0,readyLines:0,servedLines:0});
+  assert.deepEqual(overview.assistance,{open:0,acknowledged:0});
+  assert.deepEqual(overview.waiterTasks,{open:0,confirmed:0});
   await assert.rejects(()=>repository.saveLayout({tenantId,outletId,actorAccountId:managerId,expectedLayoutVersion:2,
    sections:[section],areas:[area],tables:[{...position,x:120}],changedAt:new Date()}),{code:'CONFLICT_STATE'});
   const events=await database.query<{count:string}>(`SELECT count(*)::text AS count FROM floor_management_events

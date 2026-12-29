@@ -245,7 +245,7 @@ export class PostgresOutboxRepository {
              row_version = claimed.row_version + 1
          FROM candidates
          WHERE claimed.event_id = candidates.event_id
-         RETURNING ${RETURNING_COLUMNS.split(', ').map((column) => 'claimed.' + column).join(', ')}`,
+         RETURNING ${RETURNING_COLUMNS.split(/,\s*/).map((column) => 'claimed.' + column).join(', ')}`,
         [now.toISOString(), limit, leaseExpiresAt.toISOString()],
       );
       return Object.freeze(result.rows.map(mapEvent));

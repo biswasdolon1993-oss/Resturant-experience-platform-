@@ -46,41 +46,9 @@ export class PostgresFloorRepository implements FloorRepository {
  private readonly database:Database;
  constructor(database:Database){this.database=database;}
  async readLayout(input:{tenantId:string;outletId:string;sectionIds:readonly string[]|null}):Promise<FloorLayout>{
-  const version=await this.database.query<VersionRow>(
-   `SELECT layout_version,assignment_version FROM floor_outlet_versions
-    WHERE tenant_id=$1 AND outlet_id=$2`,[input.tenantId,input.outletId]);
-  const sections=await this.database.query<SectionRow>(
-   `SELECT section_id,name,sort_order,active FROM floor_sections
-    WHERE tenant_id=$1 AND outlet_id=$2 AND ($3::uuid[] IS NULL OR section_id=ANY($3::uuid[]))
-    ORDER BY sort_order,section_id`,
-   [input.tenantId,input.outletId,input.sectionIds===null?null:[...input.sectionIds]]);
-  const areas=await this.database.query<AreaRow>(
-   `SELECT a.area_id,a.section_id,a.name,a.level_name,a.sort_order,a.active
-    FROM floor_areas a WHERE a.tenant_id=$1 AND a.outlet_id=$2
-      AND ($3::uuid[] IS NULL OR a.section_id=ANY($3::uuid[]))
-    ORDER BY a.sort_order,a.area_id`,
-   [input.tenantId,input.outletId,input.sectionIds===null?null:[...input.sectionIds]]);
-  const tables=await this.database.query<TableRow>(
-   `SELECT p.service_unit_id,p.area_id,p.x,p.y,p.width,p.height,p.rotation_degrees,p.sort_order
-    FROM floor_table_positions p JOIN floor_areas a
-      ON a.tenant_id=p.tenant_id AND a.outlet_id=p.outlet_id AND a.area_id=p.area_id
-    JOIN service_units u ON u.tenant_id=p.tenant_id AND u.outlet_id=p.outlet_id
-      AND u.service_unit_id=p.service_unit_id AND u.status='ACTIVE'
-    WHERE p.tenant_id=$1 AND p.outlet_id=$2
-      AND ($3::uuid[] IS NULL OR a.section_id=ANY($3::uuid[]))
-    ORDER BY p.sort_order,p.service_unit_id`,
-   [input.tenantId,input.outletId,input.sectionIds===null?null:[...input.sectionIds]]);
-  const assignments=await this.database.query<AssignmentRow>(
-   `SELECT section_id,waiter_account_id FROM floor_section_waiter_assignments
-    WHERE tenant_id=$1 AND outlet_id=$2 AND active=TRUE
-      AND ($3::uuid[] IS NULL OR section_id=ANY($3::uuid[]))
-    ORDER BY section_id,waiter_account_id`,
-   [input.tenantId,input.outletId,input.sectionIds===null?null:[...input.sectionIds]]);
-  return Object.freeze({
-   layoutVersion:layoutVersion(version.rows[0]),assignmentVersion:assignmentVersion(version.rows[0]),
-   sections:Object.freeze(sections.rows.map(mapSection)),areas:Object.freeze(areas.rows.map(mapArea)),
-   tables:Object.freeze(tables.rows.map(mapTable)),
-   assignments:Object.freeze(assignments.rows.map(r=>Object.freeze({sectionId:r.section_id,waiterAccountId:r.waiter_account_id}))),
+  return this.database.transaction(async tx=>{
+   await tx.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+   return this.readLayoutWithExecutor(tx,input.tenantId,input.outletId,input.sectionIds);
   });
  }
  async getAssignedSectionIds(input:{tenantId:string;outletId:string;waiterAccountId:string}):Promise<readonly string[]>{
@@ -236,6 +204,13 @@ export class PostgresFloorRepository implements FloorRepository {
    const section=await tx.query(`SELECT 1 FROM floor_sections WHERE tenant_id=$1 AND outlet_id=$2 AND section_id=$3 AND active=TRUE`,
     [input.tenantId,input.outletId,input.sectionId]);
    if(!section.rows.length)throw new ApplicationError('NOT_FOUND','Floor section not found.');
+   const currentAssignments=await tx.query<{waiter_account_id:string}>(
+    `SELECT waiter_account_id FROM floor_section_waiter_assignments
+     WHERE tenant_id=$1 AND outlet_id=$2 AND section_id=$3 AND active=TRUE
+     ORDER BY waiter_account_id`,[input.tenantId,input.outletId,input.sectionId]);
+   const currentIds=currentAssignments.rows.map(r=>r.waiter_account_id).sort();
+   if(currentIds.length===input.waiterAccountIds.length
+     && currentIds.every((id,index)=>id===input.waiterAccountIds[index]))return assignmentVersion(versions);
    if(input.waiterAccountIds.length){
     const valid=await tx.query<{account_id:string}>(
      `SELECT account_id FROM staff_outlet_memberships

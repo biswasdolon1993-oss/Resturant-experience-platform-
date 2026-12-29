@@ -212,6 +212,27 @@ test('findItem returns null without querying customization tables for a missing 
   assert.equal(db.calls.length, 1);
 });
 
+
+test('listOrderableItems joins only active stations within the same tenant and outlet', async () => {
+  const db = new FakeDatabase();
+  db.queryHandler = (sql) => {
+    if (/FROM menu_items AS item/.test(sql)) return result([itemRow as unknown as QueryResultRow]);
+    if (/FROM customization_groups/.test(sql)) return result([groupRow as unknown as QueryResultRow]);
+    if (/FROM customization_options/.test(sql)) return result(optionRows as unknown as QueryResultRow[]);
+    return result([]);
+  };
+  const items = await repository(db).listOrderableItems('tenant-a', 'outlet-a');
+  assert.equal(items.length, 1);
+  assert.equal(items[0].stationId, 'station-a');
+  assert.deepEqual(db.calls[0].values, ['tenant-a', 'outlet-a']);
+  assert.match(db.calls[0].sql, /INNER JOIN kitchen_stations AS station/);
+  assert.match(db.calls[0].sql, /station\.tenant_id = item\.tenant_id/);
+  assert.match(db.calls[0].sql, /station\.outlet_id = item\.outlet_id/);
+  assert.match(db.calls[0].sql, /station\.station_id = item\.station_id/);
+  assert.match(db.calls[0].sql, /station\.active = TRUE/);
+  assert.match(db.calls[0].sql, /item\.available = TRUE/);
+});
+
 test('listItems loads related customization data in batched outlet-scoped queries', async () => {
   const db = new FakeDatabase();
   db.queryHandler = (sql) => {

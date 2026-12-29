@@ -106,3 +106,39 @@ test('rejects the wrong aggregate or event type before consumer processing', asy
   );
   assert.equal(processCalls, 0);
 });
+
+test('requires READY events to use aggregate sequence two and transition from IN_PREPARATION', async () => {
+  let captured: { handle: (transaction: SqlExecutor) => Promise<void> } | undefined;
+  const consumerEvents = {
+    process: async (input: { handle: (transaction: SqlExecutor) => Promise<void> }) => {
+      captured = input;
+      return { status: 'PROCESSED', sequence: 2 } as const;
+    },
+  };
+  const calls: Array<{ sql: string; values: readonly unknown[] }> = [];
+  const transaction: SqlExecutor = {
+    query: async (sql, values = []) => {
+      calls.push({ sql, values });
+      return result([{ line_id: payload.lineIds[0] } as QueryResultRow]);
+    },
+  };
+  const consumer = new OrderingTicketStatusConsumer(consumerEvents as never);
+  const readyPayload = { ...payload, status: 'READY' };
+  await consumer.process(envelope({ aggregateSequence: 2, payload: readyPayload }));
+  assert.ok(captured);
+  await captured.handle(transaction);
+  assert.equal(calls[0].values[4], 'IN_PREPARATION');
+  assert.equal(calls[0].values[5], 'READY');
+});
+
+test('rejects a ticket status that does not match its aggregate sequence', async () => {
+  let processCalls = 0;
+  const consumer = new OrderingTicketStatusConsumer({
+    process: async () => { processCalls += 1; return { status: 'PROCESSED', sequence: 2 }; },
+  } as never);
+  await assert.rejects(
+    consumer.process(envelope({ aggregateSequence: 2 })),
+    (error) => error instanceof ApplicationError && error.code === 'VALIDATION_FAILED',
+  );
+  assert.equal(processCalls, 0);
+});

@@ -47,6 +47,9 @@ export interface FloorRepository {
   canAccessServiceUnit(input: {
     tenantId: string; outletId: string; waiterAccountId: string; serviceUnitId: string;
   }): Promise<boolean>;
+  canAccessServiceUnitInTransaction(input: {
+    tenantId: string; outletId: string; waiterAccountId: string; serviceUnitId: string;
+  }, transaction: unknown): Promise<boolean>;
 }
 const MAX_SECTIONS = 100;
 const MAX_AREAS = 300;
@@ -120,6 +123,7 @@ function validateLayout(sections: readonly FloorSection[], areas: readonly Floor
     if (![table.x, table.y].every((v) => Number.isSafeInteger(v) && v >= 0 && v <= 10000)
       || ![table.width, table.height].every((v) => Number.isSafeInteger(v) && v >= 100 && v <= 10000)
       || ![0, 90, 180, 270].includes(table.rotationDegrees)
+      || table.x + table.width > 10000 || table.y + table.height > 10000
       || !Number.isSafeInteger(table.sortOrder) || table.sortOrder < 0) {
       throw new ApplicationError('VALIDATION_FAILED', 'Table layout geometry is invalid.');
     }
@@ -175,6 +179,21 @@ export class FloorService {
     if (result === null) throw new ApplicationError('CONFLICT_STATE', 'Waiter assignments changed. Refresh before saving.');
     return result;
   }
+
+  async canAccessServiceUnitInTransaction(context: StaffContext, serviceUnitId: string, transaction: unknown): Promise<boolean> {
+    if (context.actorType !== 'STAFF' || !['waiter', 'manager', 'owner'].includes(context.role)) return false;
+    if (context.role === 'manager' || context.role === 'owner') {
+      return context.permissions.includes('floor:read:all');
+    }
+    if (!context.permissions.includes('floor:read:assigned')) return false;
+    let id: string;
+    try { id = identifier(serviceUnitId, 'Service unit ID'); } catch { return false; }
+    return this.repository.canAccessServiceUnitInTransaction({
+      tenantId: context.tenantId, outletId: context.outletId,
+      waiterAccountId: context.accountId, serviceUnitId: id,
+    }, transaction);
+  }
+
   async canAccessServiceUnit(context: StaffContext, serviceUnitId: string): Promise<boolean> {
     if (context.actorType !== 'STAFF' || !['waiter', 'manager', 'owner'].includes(context.role)) return false;
     if (context.role === 'manager' || context.role === 'owner') {

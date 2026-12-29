@@ -87,7 +87,15 @@ export class PostgresFloorRepository implements FloorRepository {
   return Object.freeze(result.rows.map(r=>r.section_id));
  }
  async canAccessServiceUnit(input:{tenantId:string;outletId:string;waiterAccountId:string;serviceUnitId:string}):Promise<boolean>{
-  const result=await this.database.query(
+  return this.canAccessServiceUnitInTransaction(input,this.database);
+ }
+ async canAccessServiceUnitInTransaction(
+  input:{tenantId:string;outletId:string;waiterAccountId:string;serviceUnitId:string},
+  transaction:unknown,
+ ):Promise<boolean>{
+  if(!transaction||typeof (transaction as SqlExecutor).query!=='function')return false;
+  const executor=transaction as SqlExecutor;
+  const result=await executor.query(
    `SELECT 1 FROM floor_table_positions p
     JOIN floor_areas a ON a.tenant_id=p.tenant_id AND a.outlet_id=p.outlet_id AND a.area_id=p.area_id AND a.active=TRUE
     JOIN floor_sections s ON s.tenant_id=a.tenant_id AND s.outlet_id=a.outlet_id AND s.section_id=a.section_id AND s.active=TRUE

@@ -77,6 +77,12 @@ function cleanName(value: unknown, field: string): string {
   }
   return value.trim();
 }
+function validTimestamp(value: Date): Date {
+  if (!(value instanceof Date) || !Number.isFinite(value.getTime())) {
+    throw new ApplicationError('INTERNAL', 'Floor operation timestamp is invalid.');
+  }
+  return new Date(value.getTime());
+}
 function requireStaff(context: StaffContext, permission: 'floor:read:assigned' | 'floor:read:all' | 'floor:layout:write' | 'floor:assignment:write'): void {
   if (context?.actorType !== 'STAFF' || !context.permissions.includes(permission)
     || !['waiter', 'manager', 'owner'].includes(context.role)) {
@@ -96,24 +102,38 @@ function validateLayout(sections: readonly FloorSection[], areas: readonly Floor
     throw new ApplicationError('VALIDATION_FAILED', 'Floor layout exceeds supported limits.');
   }
   const sectionIds = new Set<string>();
+  const activeSectionNames = new Set<string>();
   for (const section of sections) {
     const id = identifier(section?.sectionId, 'Section ID');
     if (sectionIds.has(id)) throw new ApplicationError('VALIDATION_FAILED', 'Duplicate floor section.');
-    sectionIds.add(id); cleanName(section.name, 'Section name');
-    if (!Number.isSafeInteger(section.sortOrder) || section.sortOrder < 0 || typeof section.active !== 'boolean') {
+    sectionIds.add(id);
+    const sectionName = cleanName(section.name, 'Section name');
+    if (section.active) {
+      const normalized = sectionName.toLowerCase();
+      if (activeSectionNames.has(normalized)) throw new ApplicationError('VALIDATION_FAILED', 'Active floor section names must be unique.');
+      activeSectionNames.add(normalized);
+    }
+    if (!Number.isSafeInteger(section.sortOrder) || section.sortOrder < 0 || section.sortOrder > 1000000 || typeof section.active !== 'boolean') {
       throw new ApplicationError('VALIDATION_FAILED', 'Section ordering or active state is invalid.');
     }
   }
   const areaIds = new Set<string>();
+  const areaById = new Map<string, FloorArea>();
+  const sectionById = new Map(sections.map(section => [section.sectionId, section]));
   for (const area of areas) {
     const id = identifier(area?.areaId, 'Area ID');
     if (areaIds.has(id)) throw new ApplicationError('VALIDATION_FAILED', 'Duplicate floor area.');
     areaIds.add(id);
-    if (!sectionIds.has(identifier(area.sectionId, 'Area section ID'))) {
+    const sectionId = identifier(area.sectionId, 'Area section ID');
+    if (!sectionIds.has(sectionId)) {
       throw new ApplicationError('VALIDATION_FAILED', 'Every floor area must reference a section in this layout.');
     }
+    if (area.active && !sectionById.get(sectionId)?.active) {
+      throw new ApplicationError('VALIDATION_FAILED', 'An active floor area must belong to an active section.');
+    }
+    areaById.set(id, area);
     cleanName(area.name, 'Area name'); cleanName(area.levelName, 'Level name');
-    if (!Number.isSafeInteger(area.sortOrder) || area.sortOrder < 0 || typeof area.active !== 'boolean') {
+    if (!Number.isSafeInteger(area.sortOrder) || area.sortOrder < 0 || area.sortOrder > 1000000 || typeof area.active !== 'boolean') {
       throw new ApplicationError('VALIDATION_FAILED', 'Area ordering or active state is invalid.');
     }
   }
@@ -122,14 +142,16 @@ function validateLayout(sections: readonly FloorSection[], areas: readonly Floor
     const id = identifier(table?.serviceUnitId, 'Service unit ID');
     if (tableIds.has(id)) throw new ApplicationError('VALIDATION_FAILED', 'A table may appear only once in the layout.');
     tableIds.add(id);
-    if (!areaIds.has(identifier(table.areaId, 'Table area ID'))) {
-      throw new ApplicationError('VALIDATION_FAILED', 'Every table position must reference an area in this layout.');
+    const areaId = identifier(table.areaId, 'Table area ID');
+    const area = areaById.get(areaId);
+    if (!areaIds.has(areaId) || !area?.active || !sectionById.get(area.sectionId)?.active) {
+      throw new ApplicationError('VALIDATION_FAILED', 'Every positioned table must reference an active area in an active section.');
     }
     if (![table.x, table.y].every((v) => Number.isSafeInteger(v) && v >= 0 && v <= 10000)
       || ![table.width, table.height].every((v) => Number.isSafeInteger(v) && v >= 100 && v <= 10000)
       || ![0, 90, 180, 270].includes(table.rotationDegrees)
       || table.x + table.width > 10000 || table.y + table.height > 10000
-      || !Number.isSafeInteger(table.sortOrder) || table.sortOrder < 0) {
+      || !Number.isSafeInteger(table.sortOrder) || table.sortOrder < 0 || table.sortOrder > 1000000) {
       throw new ApplicationError('VALIDATION_FAILED', 'Table layout geometry is invalid.');
     }
   }
@@ -160,7 +182,7 @@ export class FloorService {
     const result = await this.repository.saveLayout({
       tenantId: context.tenantId, outletId: context.outletId, actorAccountId: context.accountId,
       expectedLayoutVersion, sections: input.sections, areas: input.areas, tables: input.tables,
-      changedAt: this.now(),
+      changedAt: validTimestamp(this.now()),
     });
     if (!result) throw new ApplicationError('CONFLICT_STATE', 'Floor layout changed. Refresh before saving.');
     return result;
@@ -178,7 +200,7 @@ export class FloorService {
     const waiterAccountIds = [...new Set(input.waiterAccountIds.map((id) => identifier(id, 'Waiter account ID')))].sort();
     const result = await this.repository.replaceSectionWaiters({
       tenantId: context.tenantId, outletId: context.outletId, sectionId,
-      actorAccountId: context.accountId, expectedAssignmentVersion, waiterAccountIds, changedAt: this.now(),
+      actorAccountId: context.accountId, expectedAssignmentVersion, waiterAccountIds, changedAt: validTimestamp(this.now()),
     });
     if (result === null) throw new ApplicationError('CONFLICT_STATE', 'Waiter assignments changed. Refresh before saving.');
     return result;

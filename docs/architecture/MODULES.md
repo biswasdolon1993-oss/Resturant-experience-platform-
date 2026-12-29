@@ -473,7 +473,7 @@ Nothing in an open or proposed part is approved by this document. Implementation
 **[Decided] Read-time derivation and source consistency (O-39).**
 - The MVP computes table display status on each floor-map read; it does not persist a status projection or maintain per-table projection revisions.
 - `floor` obtains active guest sessions from the `tables` read port, line states from the `ordering` read port, and unresolved assistance summaries from the `assistance` read port. It does not query those modules' tables directly.
-- The composite reader executes these source reads inside one PostgreSQL `REPEATABLE READ READ ONLY` transaction. The captured map therefore uses one consistent database snapshot.
+- The composite reader executes these operational source reads inside one PostgreSQL `REPEATABLE READ READ ONLY` transaction. Layout and assignment configuration is read separately under its own consistent, versioned read; the map returns both versions so clients can refresh after a concurrent layout edit.
 - The source payload is used only to derive the read response. Display status is never accepted by a command and never written back as operational authority.
 - Layout and assignment versions remain independent counters. A map refetch returns both versions and the capture time. Realtime fan-out and projection change events are deferred; clients refetch after reconnect or on their normal refresh cycle.
 

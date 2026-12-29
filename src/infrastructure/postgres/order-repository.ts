@@ -477,7 +477,8 @@ export class PostgresOrderRepository implements OrderRepository {
       || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.clientRequestId)) {
       throw new ApplicationError('VALIDATION_FAILED', 'Serving scope authorizer or client request ID is invalid.');
     }
-    if (!['waiter', 'manager', 'owner'].includes(context.role)
+    if (context.actorType !== 'STAFF'
+      || !['waiter', 'manager', 'owner'].includes(context.role)
       || !context.permissions.includes('line:serve')) {
       throw new ApplicationError('FORBIDDEN', 'Permission to serve an order line is required.');
     }

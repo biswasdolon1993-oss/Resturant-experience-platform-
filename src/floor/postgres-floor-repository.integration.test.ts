@@ -35,12 +35,15 @@ test('PostgreSQL floor layout and waiter assignment are scoped, versioned and au
   async close(){try{await client.query('ROLLBACK');}finally{client.release();await pool.end();}},
  };
  try{
-  const tenantId=randomUUID(),outletId=randomUUID(),tableId=randomUUID();
+  const tenantId=randomUUID(),outletId=randomUUID(),tableId=randomUUID(),sessionId=randomUUID();
   const waiterId=randomUUID(),managerId=randomUUID(),sectionId=randomUUID(),areaId=randomUUID();
   await database.query('INSERT INTO tenants (tenant_id,display_name) VALUES ($1,$2)',[tenantId,'Floor test '+tenantId]);
   await database.query('INSERT INTO outlets (tenant_id,outlet_id,display_name) VALUES ($1,$2,$3)',[tenantId,outletId,'Floor test outlet']);
   await database.query(`INSERT INTO service_units (tenant_id,outlet_id,service_unit_id,unit_type,display_name,status)
    VALUES ($1,$2,$3,'TABLE','Floor test table','ACTIVE')`,[tenantId,outletId,tableId]);
+  await database.query(`INSERT INTO service_unit_sessions
+   (tenant_id,outlet_id,service_unit_id,service_unit_session_id,status,opened_at)
+   VALUES ($1,$2,$3,$4,'OPEN',$5)`,[tenantId,outletId,tableId,sessionId,new Date(Date.now()-60000)]);
   for(const [accountId,role] of [[waiterId,'waiter'],[managerId,'manager']] as const){
    await database.query(`INSERT INTO staff_accounts (tenant_id,account_id,email_normalized,password_hash)
     VALUES ($1,$2,$3,'integration-test-hash')`,[tenantId,accountId,'floor-'+role+'-'+accountId+'@example.test']);

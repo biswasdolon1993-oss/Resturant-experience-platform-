@@ -13,12 +13,12 @@ function result<R extends QueryResultRow>(rows: R[] = []): QueryResult<R> {
 
 const payload = {
   schemaVersion: 1,
-  ticketId: 'ticket-a',
-  orderId: 'order-a',
-  stationId: 'station-a',
+  ticketId: '44444444-4444-4444-8444-444444444444',
+  orderId: '22222222-2222-4222-8222-222222222222',
+  stationId: '33333333-3333-4333-8333-333333333333',
   status: 'IN_PREPARATION',
   occurredAt: '2026-12-29T10:00:00.000Z',
-  lineIds: ['11111111-1111-4111-8111-111111111111'],
+  lineIds: ['44444444-4444-4444-8444-444444444444'],
 };
 
 const envelope = (overrides: Record<string, unknown> = {}): OutboxEvent => ({
@@ -26,7 +26,7 @@ const envelope = (overrides: Record<string, unknown> = {}): OutboxEvent => ({
   tenantId: 'tenant-a',
   outletId: 'outlet-a',
   aggregateType: 'KITCHEN_TICKET',
-  aggregateId: 'ticket-a',
+  aggregateId: '44444444-4444-4444-8444-444444444444',
   aggregateSequence: 1,
   eventType: 'TicketStatusChanged',
   payload,
@@ -65,7 +65,7 @@ test('applies kitchen progress and parent order version in the consumer transact
   await captured.handle(transaction);
   assert.match(calls[0].sql, /UPDATE order_lines/);
   assert.deepEqual(calls[0].values, [
-    'tenant-a', 'outlet-a', 'order-a', payload.lineIds, 'SUBMITTED', 'IN_PREPARATION',
+    'tenant-a', 'outlet-a', '22222222-2222-4222-8222-222222222222', payload.lineIds, 'SUBMITTED', 'IN_PREPARATION',
   ]);
   assert.match(calls[1].sql, /UPDATE customer_orders/);
 });

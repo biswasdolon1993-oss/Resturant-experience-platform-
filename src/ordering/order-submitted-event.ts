@@ -70,7 +70,7 @@ function instructions(value: unknown, field: string): string {
 }
 
 function timestamp(value: unknown): string {
-  if (typeof value !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$/.test(value)) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) {
     throw new ApplicationError('VALIDATION_FAILED', 'Submission timestamp must be a UTC ISO timestamp.');
   }
   const parsed = new Date(value);

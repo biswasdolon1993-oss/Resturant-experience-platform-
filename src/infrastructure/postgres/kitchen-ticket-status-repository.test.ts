@@ -32,7 +32,7 @@ function executor(initialStatus = 'QUEUED') {
       calls.push({ sql, values });
       if (/FROM kitchen_tickets/.test(sql)) {
         return result([{
-          ticket_id: 'ticket-a', order_id: 'order-a', station_id: 'station-a',
+          ticket_id: '44444444-4444-4444-8444-444444444444', order_id: '22222222-2222-4222-8222-222222222222', station_id: '33333333-3333-4333-8333-333333333333',
           status: initialStatus,
           queued_at: new Date('2026-12-29T09:00:00.000Z'),
           started_at: initialStatus === 'IN_PREPARATION' ? new Date('2026-12-29T09:01:00.000Z') : null,
@@ -44,9 +44,9 @@ function executor(initialStatus = 'QUEUED') {
         } as QueryResultRow]);
       }
       if (/FROM kitchen_ticket_items/.test(sql)) {
-        return result([{ line_id: '11111111-1111-4111-8111-111111111111' } as QueryResultRow]);
+        return result([{ line_id: '44444444-4444-4444-8444-444444444444' } as QueryResultRow]);
       }
-      if (/UPDATE kitchen_tickets/.test(sql)) return result([{ ticket_id: 'ticket-a' } as QueryResultRow]);
+      if (/UPDATE kitchen_tickets/.test(sql)) return result([{ ticket_id: '44444444-4444-4444-8444-444444444444' } as QueryResultRow]);
       if (/INSERT INTO outbox_events/.test(sql)) return result([{ event_id: 'event-a' } as QueryResultRow]);
       return result();
     },
@@ -59,10 +59,10 @@ test('persists IN_PREPARATION and appends sequence-one event in the same transac
   const repository = new PostgresKitchenTicketRepository();
   const ticket = await repository.transitionStatus(tx, {
     context,
-    ticketId: 'ticket-a',
+    ticketId: '44444444-4444-4444-8444-444444444444',
     nextStatus: 'IN_PREPARATION',
     occurredAt: '2026-12-29T09:01:00.000Z',
-    authorizeStation: async (_transaction, _context, stationId) => stationId === 'station-a',
+    authorizeStation: async (_transaction, _context, stationId) => stationId === '33333333-3333-4333-8333-333333333333',
   });
   assert.equal(ticket.status, 'IN_PREPARATION');
   const outbox = calls.find((call) => /INSERT INTO outbox_events/.test(call.sql));
@@ -70,7 +70,7 @@ test('persists IN_PREPARATION and appends sequence-one event in the same transac
   assert.equal(outbox.values[3], 1);
   const payload = JSON.parse(String(outbox.values[4])) as Record<string, unknown>;
   assert.equal(payload.status, 'IN_PREPARATION');
-  assert.deepEqual(payload.lineIds, ['11111111-1111-4111-8111-111111111111']);
+  assert.deepEqual(payload.lineIds, ['44444444-4444-4444-8444-444444444444']);
 });
 
 test('persists READY as sequence two after IN_PREPARATION', async () => {
@@ -78,7 +78,7 @@ test('persists READY as sequence two after IN_PREPARATION', async () => {
   const repository = new PostgresKitchenTicketRepository();
   const ticket = await repository.transitionStatus(tx, {
     context,
-    ticketId: 'ticket-a',
+    ticketId: '44444444-4444-4444-8444-444444444444',
     nextStatus: 'READY',
     occurredAt: '2026-12-29T09:02:00.000Z',
     authorizeStation: async () => true,
@@ -95,7 +95,7 @@ test('denies a kitchen transition when station scope is not verified', async () 
   await assert.rejects(
     repository.transitionStatus(tx, {
       context,
-      ticketId: 'ticket-a',
+      ticketId: '44444444-4444-4444-8444-444444444444',
       nextStatus: 'IN_PREPARATION',
       occurredAt: '2026-12-29T09:01:00.000Z',
       authorizeStation: async () => false,
@@ -111,7 +111,7 @@ test('denies actors without kitchen status permission', async () => {
   await assert.rejects(
     repository.transitionStatus(tx, {
       context: { ...context, permissions: [] },
-      ticketId: 'ticket-a',
+      ticketId: '44444444-4444-4444-8444-444444444444',
       nextStatus: 'IN_PREPARATION',
       occurredAt: '2026-12-29T09:01:00.000Z',
       authorizeStation: async () => true,

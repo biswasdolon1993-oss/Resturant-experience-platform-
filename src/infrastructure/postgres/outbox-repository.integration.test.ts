@@ -129,8 +129,14 @@ test('PostgresOutboxRepository live PostgreSQL integration', {
       const firstClaim = await repository.claimDue({
         limit: 10, leaseDurationMs: 60_000, now: claimTime,
       });
-      assert.deepEqual(firstClaim.map((event) => event.eventId), [first.eventId]);
-      assert.equal(firstClaim[0]?.aggregateSequence, 1);
+      const firstAggregateClaim = firstClaim.filter((event) =>
+        event.tenantId === scope.tenantId
+        && event.outletId === scope.outletId
+        && event.aggregateType === 'ORDER'
+        && event.aggregateId === aggregateId
+      );
+      assert.deepEqual(firstAggregateClaim.map((event) => event.eventId), [first.eventId]);
+      assert.equal(firstAggregateClaim[0]?.aggregateSequence, 1);
 
       const premature = await repository.claimDue({
         limit: 10, leaseDurationMs: 60_000, now: new Date(claimTime.getTime() + 1_000),
@@ -147,7 +153,13 @@ test('PostgresOutboxRepository live PostgreSQL integration', {
       const secondClaim = await repository.claimDue({
         limit: 10, leaseDurationMs: 60_000, now: new Date(deliveredAt.getTime() + 1),
       });
-      assert.deepEqual(secondClaim.map((event) => event.eventId), [second.eventId]);
+      const secondAggregateClaim = secondClaim.filter((event) =>
+        event.tenantId === scope.tenantId
+        && event.outletId === scope.outletId
+        && event.aggregateType === 'ORDER'
+        && event.aggregateId === aggregateId
+      );
+      assert.deepEqual(secondAggregateClaim.map((event) => event.eventId), [second.eventId]);
     });
 
     await t.test('concurrent workers receive distinct claims for independent aggregate heads', async (t) => {

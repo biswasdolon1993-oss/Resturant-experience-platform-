@@ -26,6 +26,10 @@ class FakeRepo implements AssistanceRepository {
  async findStaffRequest(i:Parameters<AssistanceRepository['findStaffRequest']>[0]){
   const r=this.rows.get(i.requestId);return r&&r.tenantId===i.tenantId&&r.outletId===i.outletId?r:null;
  }
+ async listOpen(i:Parameters<AssistanceRepository['listOpen']>[0]){
+  return [...this.rows.values()].filter(r=>r.tenantId===i.tenantId&&r.outletId===i.outletId
+   &&i.serviceUnitIds.includes(r.serviceUnitId)&&r.status!=='RESOLVED');
+ }
  async transition(i:Parameters<AssistanceRepository['transition']>[0]){
   const r=this.rows.get(i.requestId);if(!r||r.tenantId!==i.tenantId||r.outletId!==i.outletId||r.status!==i.expectedStatus)return null;
   const next:AssistanceRequest=i.nextStatus==='ACKNOWLEDGED'

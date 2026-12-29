@@ -85,8 +85,6 @@ export class PostgresFloorRepository implements FloorRepository {
       AND m.account_id=w.waiter_account_id AND m.status='ACTIVE' AND m.role='waiter'
     JOIN service_units u ON u.tenant_id=p.tenant_id AND u.outlet_id=p.outlet_id
       AND u.service_unit_id=p.service_unit_id AND u.status='ACTIVE'
-    JOIN floor_sections s ON s.tenant_id=a.tenant_id AND s.outlet_id=a.outlet_id
-      AND s.section_id=a.section_id AND s.active=TRUE
     WHERE p.tenant_id=$1 AND p.outlet_id=$2 AND a.active=TRUE AND p.service_unit_id=$3 LIMIT 1`,
    [input.tenantId,input.outletId,input.serviceUnitId,input.waiterAccountId]);
   return result.rows.length===1;

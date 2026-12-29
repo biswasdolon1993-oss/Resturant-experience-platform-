@@ -82,3 +82,22 @@ test('manager scope authorization requires floor read all permission',async()=>{
  const service=new FloorService(fake());
  assert.equal(await service.canAccessServiceUnit(context('manager',[]),ids.table),false);
 });
+
+test('layout validation rejects canvas geometry that extends beyond bounds',async()=>{
+ const service=new FloorService(fake());
+ await assert.rejects(()=>service.saveLayout(context('manager',['floor:layout:write']),{
+  expectedLayoutVersion:1,
+  sections:[{sectionId:ids.section,name:'Main',sortOrder:0,active:true}],
+  areas:[{areaId:ids.area,sectionId:ids.section,name:'Dining',levelName:'MAIN',sortOrder:0,active:true}],
+  tables:[{serviceUnitId:ids.table,areaId:ids.area,x:9500,y:0,width:800,height:800,rotationDegrees:0,sortOrder:0}],
+ }),{code:'VALIDATION_FAILED'});
+});
+test('transaction-scoped waiter authorization passes the transaction to the repository',async()=>{
+ let received:unknown;
+ const transaction={query:async()=>({rows:[]})};
+ const service=new FloorService(fake({canAccessServiceUnitInTransaction:async(input,tx)=>{
+  received={input,tx};return true;
+ }}));
+ assert.equal(await service.canAccessServiceUnitInTransaction(context('waiter',['floor:read:assigned']),ids.table,transaction),true);
+ assert.equal((received as {tx:unknown}).tx,transaction);
+});

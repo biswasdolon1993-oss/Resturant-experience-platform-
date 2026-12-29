@@ -124,12 +124,18 @@ class FakeOrderRepository implements OrderRepository {
   }
 
   async serveLine(input: {
-    tenantId: string; outletId: string; orderId: string; lineId: string;
-    actorAccountId: string; actorRole: 'waiter' | 'manager' | 'owner';
-    clientRequestId: string; servedAt: Date;
+    context: StaffContext;
+    orderId: string;
+    lineId: string;
+    clientRequestId: string;
+    servedAt: Date;
+    authorizeScope: (context: StaffContext, serviceUnitId: string, transaction: unknown) => Promise<boolean>;
   }): Promise<CustomerOrder | null> {
     const current = this.orders.get(input.orderId);
-    if (!current || current.tenantId !== input.tenantId || current.outletId !== input.outletId) return null;
+    if (!current || current.tenantId !== input.context.tenantId || current.outletId !== input.context.outletId) return null;
+    if (!await input.authorizeScope(input.context, current.serviceUnitId, {})) {
+      throw new ApplicationError('FORBIDDEN', 'Table scope denied.');
+    }
     const line = current.lines.find((entry) => entry.lineId === input.lineId);
     if (!line) return null;
     if (line.status === 'SERVED') return current;
@@ -331,7 +337,7 @@ test('serving requires line:serve and a positive table-scope decision', async ()
   const { orders, catalogRepository } = setup();
   const service = new OrderingService(orders, new CatalogService(catalogRepository),
     () => new Date('2026-01-01T00:00:00.000Z'),
-    async (_context, orderId, lineId) => orderId === 'expected-order' && lineId === 'expected-line');
+    async (_context, serviceUnitId) => serviceUnitId === 'expected-unit');
   await expectError(service.serveLine({ ...waiterContext, permissions: [] },
     'expected-order', 'expected-line', '11111111-1111-4111-8111-111111111111'), 'FORBIDDEN');
   await expectError(service.serveLine(waiterContext,
@@ -345,8 +351,8 @@ test('authorized staff can serve a READY line through the injected table-scope g
     orders,
     new CatalogService(catalogRepository),
     () => new Date('2026-01-01T00:00:00.000Z'),
-    async (context, orderId, lineId) =>
-      context.accountId === 'waiter-a' && orderId === 'order-target' && lineId.length > 0,
+    async (context, serviceUnitId) =>
+      context.accountId === 'waiter-a' && serviceUnitId === 'table-a',
   );
   const draft = await service.createDraft(guest);
   const withLine = await service.addLine(guest, draft.orderId, {
@@ -362,8 +368,8 @@ test('authorized staff can serve a READY line through the injected table-scope g
     orders,
     new CatalogService(catalogRepository),
     () => new Date('2026-01-01T00:00:02.000Z'),
-    async (context, orderId, lineId) =>
-      context.accountId === 'waiter-a' && orderId === draft.orderId && lineId === withLine.lines[0].lineId,
+    async (context, serviceUnitId) =>
+      context.accountId === 'waiter-a' && serviceUnitId === 'table-a',
   );
   const served = await scopedService.serveLine(
     waiterContext, draft.orderId, withLine.lines[0].lineId,

@@ -85,7 +85,7 @@ function mapSnapshot(value: unknown): OrderLineSnapshot {
   });
 }
 function mapLine(row: LineRow): OrderLine {
-  if (!['DRAFT', 'SUBMITTED', 'CANCELLED'].includes(row.status)) {
+  if (!['DRAFT', 'SUBMITTED', 'IN_PREPARATION', 'READY', 'SERVED', 'CANCELLED'].includes(row.status)) {
     throw new ApplicationError('INTERNAL', 'Database returned an invalid order line status.');
   }
   const quantity = integer(row.quantity, 'order line quantity', 1);
@@ -114,8 +114,10 @@ function mapOrder(row: OrderRow, lineRows: readonly LineRow[]): CustomerOrder {
   const status = row.status as OrderStatus;
   const lines = lineRows.map(mapLine);
   if (lines.some((line) => line.orderId !== row.order_id
-    || line.tenantId !== row.tenant_id || line.outletId !== row.outlet_id
-    || line.status !== status)) {
+    || line.tenantId !== row.tenant_id || line.outletId !== row.outlet_id)
+    || (status === 'DRAFT' && lines.some((line) => line.status !== 'DRAFT'))
+    || (status === 'CANCELLED' && lines.some((line) => line.status !== 'CANCELLED'))
+    || (status === 'SUBMITTED' && lines.some((line) => line.status === 'DRAFT'))) {
     throw new ApplicationError('INTERNAL', 'Database returned inconsistent order lines.');
   }
   const subtotalMinorUnits = integer(row.subtotal_minor_units, 'order subtotal');
@@ -180,6 +182,28 @@ async function loadOrder(executor: SqlExecutor, scope: OrderScope & { orderId: s
      WHERE tenant_id = $1 AND outlet_id = $2 AND order_id = $3
      ORDER BY created_at ASC, line_id ASC`,
     [scope.tenantId, scope.outletId, scope.orderId],
+  );
+  return mapOrder(row, linesResult.rows);
+}
+
+async function loadOrderByStaffScope(
+  executor: SqlExecutor,
+  tenantId: string,
+  outletId: string,
+  orderId: string,
+): Promise<CustomerOrder | null> {
+  const result = await executor.query<OrderRow>(
+    `SELECT ${ORDER_COLUMNS} FROM customer_orders
+     WHERE tenant_id = $1 AND outlet_id = $2 AND order_id = $3`,
+    [tenantId, outletId, orderId],
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  const linesResult = await executor.query<LineRow>(
+    `SELECT ${LINE_COLUMNS} FROM order_lines
+     WHERE tenant_id = $1 AND outlet_id = $2 AND order_id = $3
+     ORDER BY created_at ASC, line_id ASC`,
+    [tenantId, outletId, orderId],
   );
   return mapOrder(row, linesResult.rows);
 }
@@ -426,4 +450,87 @@ export class PostgresOrderRepository implements OrderRepository {
       return mapOrder(updated.rows[0], lines.rows);
     });
   }
+
+  async serveLine(input: {
+    tenantId: string; outletId: string; orderId: string; lineId: string;
+    actorAccountId: string; actorRole: 'waiter' | 'manager' | 'owner';
+    clientRequestId: string; servedAt: Date;
+  }): Promise<CustomerOrder | null> {
+    for (const [field, value] of [
+      ['tenantId', input.tenantId], ['outletId', input.outletId],
+      ['orderId', input.orderId], ['lineId', input.lineId],
+      ['actorAccountId', input.actorAccountId],
+    ] as const) {
+      if (typeof value !== 'string' || !value.trim()) {
+        throw new ApplicationError('VALIDATION_FAILED', field + ' is invalid.');
+      }
+    }
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.clientRequestId)) {
+      throw new ApplicationError('VALIDATION_FAILED', 'Client request ID must be a UUID.');
+    }
+    if (!['waiter', 'manager', 'owner'].includes(input.actorRole)) {
+      throw new ApplicationError('VALIDATION_FAILED', 'Serving actor role is invalid.');
+    }
+    const servedAt = validTimestamp(input.servedAt, 'Serving time');
+
+    return this.database.transaction(async (tx) => {
+      const locked = await tx.query<{ status: string } & QueryResultRow>(
+        `SELECT line.status
+         FROM order_lines AS line
+         INNER JOIN customer_orders AS parent
+           ON parent.tenant_id = line.tenant_id
+          AND parent.outlet_id = line.outlet_id
+          AND parent.order_id = line.order_id
+         WHERE line.tenant_id = $1 AND line.outlet_id = $2
+           AND line.order_id = $3 AND line.line_id = $4
+           AND parent.status = 'SUBMITTED'
+         FOR UPDATE OF line`,
+        [input.tenantId, input.outletId, input.orderId, input.lineId],
+      );
+      const current = locked.rows[0];
+      if (!current) return null;
+      if (current.status === 'SERVED') {
+        return loadOrderByStaffScope(tx, input.tenantId, input.outletId, input.orderId);
+      }
+      if (current.status !== 'READY') {
+        throw new ApplicationError('CONFLICT_STATE', 'Only a READY order line can be served.');
+      }
+      const updated = await tx.query(
+        `UPDATE order_lines SET status = 'SERVED'
+         WHERE tenant_id = $1 AND outlet_id = $2
+           AND order_id = $3 AND line_id = $4 AND status = 'READY'`,
+        [input.tenantId, input.outletId, input.orderId, input.lineId],
+      );
+      if (updated.rowCount !== 1) {
+        throw new ApplicationError('CONFLICT_STATE', 'The order line changed before it could be served.');
+      }
+      await tx.query(
+        `INSERT INTO order_line_serving_audit (
+           tenant_id, outlet_id, service_unit_id, order_id, line_id,
+           actor_account_id, actor_role, previous_state, new_state,
+           occurred_at, client_request_id
+         )
+         SELECT tenant_id, outlet_id, service_unit_id, order_id, $4,
+                $5, $6, 'READY', 'SERVED', $7, $8
+         FROM customer_orders
+         WHERE tenant_id = $1 AND outlet_id = $2 AND order_id = $3`,
+        [
+          input.tenantId, input.outletId, input.orderId, input.lineId,
+          input.actorAccountId, input.actorRole, servedAt, input.clientRequestId.toLowerCase(),
+        ],
+      );
+      const parent = await tx.query(
+        `UPDATE customer_orders
+         SET version = version + 1, updated_at = GREATEST(updated_at, $4)
+         WHERE tenant_id = $1 AND outlet_id = $2 AND order_id = $3
+           AND status = 'SUBMITTED'`,
+        [input.tenantId, input.outletId, input.orderId, servedAt],
+      );
+      if (parent.rowCount !== 1) {
+        throw new ApplicationError('CONFLICT_STATE', 'The source order is no longer submitted.');
+      }
+      return loadOrderByStaffScope(tx, input.tenantId, input.outletId, input.orderId);
+    });
+  }
+
 }

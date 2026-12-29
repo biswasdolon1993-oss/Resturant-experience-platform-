@@ -2,6 +2,9 @@
 
 BEGIN;
 
+DROP TRIGGER order_line_serving_audit_no_truncate
+  ON order_line_serving_audit;
+
 DROP TRIGGER order_line_serving_audit_no_update
   ON order_line_serving_audit;
 

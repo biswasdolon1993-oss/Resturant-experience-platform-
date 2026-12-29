@@ -212,7 +212,7 @@ test('PostgreSQL order lifecycle: kitchen events through waiter-confirmed servin
         event_type: string; payload: Record<string, unknown>;
       }>(
         `SELECT event_id, tenant_id, outlet_id, aggregate_type, aggregate_id,
-                aggregate_sequence, event_type, payload
+                aggregate_sequence::int AS aggregate_sequence, event_type, payload
          FROM outbox_events
          WHERE tenant_id = $1 AND outlet_id = $2
            AND aggregate_type = 'KITCHEN_TICKET' AND aggregate_id = $3

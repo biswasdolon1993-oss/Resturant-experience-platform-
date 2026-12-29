@@ -1,0 +1,120 @@
+'use client';
+
+import { useState } from 'react';
+
+type Section = 'FLOOR' | 'STATS' | 'VAULT' | 'ORDERS' | 'AI CORE';
+
+const navigation: { id: Section; subtitle: string; icon: string }[] = [
+  { id: 'FLOOR', subtitle: 'Live service map', icon: '⌗' },
+  { id: 'STATS', subtitle: 'Performance', icon: '▥' },
+  { id: 'VAULT', subtitle: 'Profit protection', icon: '◇' },
+  { id: 'ORDERS', subtitle: 'Order flow', icon: '≋' },
+  { id: 'AI CORE', subtitle: 'Operations insight', icon: '✳' },
+];
+
+const units = [
+  { name: 'Table 01', zone: 'Main hall', state: 'Served', tone: 'success', detail: 'Last order completed' },
+  { name: 'Table 02', zone: 'Main hall', state: 'Preparing', tone: 'warning', detail: 'Kitchen is preparing' },
+  { name: 'Table 03', zone: 'Window', state: 'Assistance', tone: 'danger', detail: 'Guest requested help' },
+  { name: 'Table 04', zone: 'Window', state: 'No active session', tone: 'idle', detail: 'No verified guest session' },
+  { name: 'Table 05', zone: 'Terrace', state: 'Guest session · No order', tone: 'idle', detail: 'Session active, no order yet' },
+  { name: 'Table 06', zone: 'Terrace', state: 'Preparing', tone: 'warning', detail: 'Kitchen is preparing' },
+];
+
+const orders = [
+  { id: 'ORD-2048', table: 'Table 02', items: '2 items · Paneer Tikka, Naan', age: '08 min', state: 'Preparing', tone: 'warning' },
+  { id: 'ORD-2047', table: 'Table 06', items: '3 items · Dal Makhani, Rice, Roti', age: '12 min', state: 'Preparing', tone: 'warning' },
+  { id: 'ORD-2046', table: 'Table 01', items: '1 item · Masala Chai', age: 'Completed', state: 'Served', tone: 'success' },
+];
+
+function Metric({ label, value, note }: { label: string; value: string; note: string }) {
+  return (
+    <article className="metric-card">
+      <p className="eyebrow">{label}</p>
+      <p className="metric-value">{value}</p>
+      <p className="metric-note">{note}</p>
+    </article>
+  );
+}
+
+function Status({ tone, children }: { tone: string; children: string }) {
+  return <span className={`status-pill status-${tone}`}><i />{children}</span>;
+}
+
+export default function HomePage() {
+  const [active, setActive] = useState<Section>('FLOOR');
+  const [period, setPeriod] = useState('DAY');
+
+  return (
+    <main className="command-shell">
+      <header className="topbar">
+        <a className="brand-lockup" href="#" aria-label="Restaurant Intelligence home">
+          <span className="brand-mark">R<span>.</span></span>
+          <span><strong>RESTAURANT</strong><small>INTELLIGENCE SYSTEM</small></span>
+        </a>
+        <div className="topbar-right">
+          <span className="environment-tag"><i /> DEMO WORKSPACE</span>
+          <div className="profile-chip"><span className="profile-avatar">M</span><span><b>Manager</b><small>Demo outlet</small></span></div>
+        </div>
+      </header>
+
+      <section className="welcome-row">
+        <div>
+          <p className="eyebrow gold">OPERATIONS OVERVIEW <span className="eyebrow-line" /></p>
+          <h1>Command <em>Center</em></h1>
+          <p className="welcome-copy">A clear view of service, people and performance.</p>
+        </div>
+        <div className="date-card"><span className="live-dot" /> <span>LOCAL DEMO VIEW</span><b>Live data not connected</b></div>
+      </section>
+
+      <section className="metric-grid" aria-label="Demo operational metrics">
+        <Metric label="ORDERS TODAY" value="—" note="Waiting for live connection" />
+        <Metric label="ACTIVE SERVICE UNITS" value="—" note="Occupancy not yet verified" />
+        <Metric label="KITCHEN IN PROGRESS" value="—" note="No live kitchen feed" />
+        <Metric label="ASSISTANCE REQUESTS" value="—" note="No live assistance feed" />
+      </section>
+
+      <section className="workspace-panel">
+        <div className="panel-heading">
+          <div><p className="eyebrow">WORKSPACE</p><h2>{active === 'AI CORE' ? 'Operations intelligence' : active === 'VAULT' ? 'Revenue protection' : active === 'STATS' ? 'Performance overview' : active === 'ORDERS' ? 'Order operations' : 'Service floor'}</h2></div>
+          <span className="demo-stamp">ILLUSTRATIVE PREVIEW</span>
+        </div>
+
+        {active === 'FLOOR' && (
+          <div className="floor-content">
+            <div className="floor-summary"><div><b>Service unit map</b><span>Illustrative states · Not connected to physical occupancy</span></div><div className="legend"><span><i className="dot-success" />Served</span><span><i className="dot-warning" />Preparing</span><span><i className="dot-danger" />Assistance</span><span><i className="dot-idle" />Idle / session</span></div></div>
+            <div className="unit-grid">{units.map(unit => <article className="unit-card" key={unit.name}><div className="unit-top"><span className="unit-glyph">⌑</span><Status tone={unit.tone}>{unit.state}</Status></div><h3>{unit.name}</h3><p>{unit.zone}</p><div className="unit-foot">{unit.detail}</div></article>)}</div>
+          </div>
+        )}
+
+        {active === 'STATS' && (
+          <div className="section-content">
+            <div className="period-switch" role="group" aria-label="Reporting period">{['DAY','MONTH','YEAR'].map(item => <button key={item} className={period === item ? 'period-active' : ''} onClick={() => setPeriod(item)}>{item}</button>)}</div>
+            <div className="empty-state"><span className="empty-icon">▥</span><h3>{period} performance awaits verified data</h3><p>Revenue, order volume, turnover and upsell attribution will appear here when connected to trusted operational records.</p></div>
+          </div>
+        )}
+
+        {active === 'VAULT' && (
+          <div className="section-content vault-grid">{[['FOOD & INGREDIENT COST','Not connected'],['NET PROFIT MARGIN','Not calculated'],['DISCOUNT / VOID LEAKAGE','Not available'],['NET CASH FLOW','Not available']].map(([label,value]) => <article className="vault-card" key={label}><p className="eyebrow">{label}</p><strong>{value}</strong><span>Requires verified financial records</span></article>)}</div>
+        )}
+
+        {active === 'ORDERS' && (
+          <div className="section-content">
+            <div className="table-head"><span>ORDER</span><span>SERVICE UNIT</span><span>ITEM SUMMARY</span><span>AGE</span><span>STATUS</span></div>
+            {orders.map(order => <div className="order-row" key={order.id}><b>{order.id}</b><span>{order.table}</span><span>{order.items}</span><span className="tabular-nums">{order.age}</span><Status tone={order.tone}>{order.state}</Status></div>)}
+            <p className="data-note">Illustrative sample orders. No guest or kitchen actions are connected in this preview.</p>
+          </div>
+        )}
+
+        {active === 'AI CORE' && (
+          <div className="section-content ai-preview"><div className="ai-orb">✳</div><div><p className="eyebrow gold">ADVISORY LAYER · PREVIEW</p><h3>Your operations co-pilot starts with trusted data.</h3><p>When operational feeds are connected, this space can surface bottlenecks, service risks and margin opportunities. Recommendations remain advisory; staff retain control of decisions.</p><span className="coming-tag">AWAITING OPERATIONAL CONNECTION</span></div></div>
+        )}
+      </section>
+
+      <nav className="action-dock" aria-label="Manager workspace navigation">
+        {navigation.map(item => <button key={item.id} className={active === item.id ? 'dock-item dock-active' : 'dock-item'} onClick={() => setActive(item.id)} aria-current={active === item.id ? 'page' : undefined}><span className="dock-icon">{item.icon}</span><span className="dock-label">{item.id}</span><span className="dock-subtitle">{item.subtitle}</span></button>)}
+      </nav>
+      <footer className="page-footer"><span>HOSPITALITY OPERATIONS PLATFORM</span><span>FOUNDATION PREVIEW <i /> LIVE SERVICES NOT YET CONNECTED</span></footer>
+    </main>
+  );
+}

@@ -88,24 +88,23 @@ export interface OrderRepository {
     readonly cancelledAt: Date;
   }): Promise<CustomerOrder | null>;
   serveLine(input: {
-    readonly tenantId: string;
-    readonly outletId: string;
+    readonly context: StaffContext;
     readonly orderId: string;
     readonly lineId: string;
-    readonly actorAccountId: string;
-    readonly actorRole: 'waiter' | 'manager' | 'owner';
     readonly clientRequestId: string;
     readonly servedAt: Date;
+    readonly authorizeScope: OrderLineServeScopeAuthorizer;
   }): Promise<CustomerOrder | null>;
 }
 
 const MAX_QUANTITY = 99;
 const MAX_INSTRUCTIONS = 1000;
 
+/** The scope check runs inside the repository transaction and must use that executor. */
 export type OrderLineServeScopeAuthorizer = (
   context: StaffContext,
-  orderId: string,
-  lineId: string,
+  serviceUnitId: string,
+  transaction: unknown,
 ) => Promise<boolean>;
 
 function requireGuest(context: GuestContext, permission: 'order:create' | 'order:read:own' | 'order:modify:own'): void {
@@ -290,18 +289,16 @@ export class OrderingService {
       || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(clientRequestId)) {
       throw new ApplicationError('VALIDATION_FAILED', 'Order line serving identifiers are invalid.');
     }
-    if (!this.canServeLine || !await this.canServeLine(context, orderId.trim(), lineId.trim())) {
+    if (!this.canServeLine) {
       throw new ApplicationError('FORBIDDEN', 'Verified table assignment scope is required before serving.');
     }
     const served = await this.repository.serveLine({
-      tenantId: context.tenantId,
-      outletId: context.outletId,
+      context,
       orderId: orderId.trim(),
       lineId: lineId.trim(),
-      actorAccountId: context.accountId,
-      actorRole: context.role,
       clientRequestId: clientRequestId.toLowerCase(),
       servedAt: this.now(),
+      authorizeScope: this.canServeLine,
     });
     if (!served) throw new ApplicationError('NOT_FOUND', 'Order line not found.');
     return served;

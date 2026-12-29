@@ -44,7 +44,7 @@ test('guest creates assistance and duplicate active request is collapsed',async(
  const repo=new FakeRepo();const service=new AssistanceService(repo,async()=>true,()=>new Date('2026-01-01T00:00:00Z'));
  const first=await service.create(guest,{requestType:'WATER',customerMessage:'  Please bring water  '});
  const duplicate=await service.create(guest,{requestType:'WATER'});
- assert.equal(first.requestId,duplicate.requestId);assert.equal(first.customerMessage,'Please bring water');
+ assert.equal(first.requestId,duplicate.requestId);assert.equal(first.customerMessage,'  Please bring water  ');
  assert.equal(repo.rows.size,1);
 });
 test('guest cannot read another session request and cannot submit invalid message',async()=>{

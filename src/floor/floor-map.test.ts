@@ -9,7 +9,7 @@ const context:StaffContext={actorType:'STAFF',accountId:'manager',tenantId:'tena
 const layout:FloorLayout={layoutVersion:3,assignmentVersion:2,
  sections:[],areas:[],assignments:[],tables:[{serviceUnitId:'table-1',areaId:'area-1',x:0,y:0,width:800,height:800,rotationDegrees:0,sortOrder:0}]};
 const floorRepo:FloorRepository={
- readLayout:async()=>layout,saveLayout:async()=>null,getAssignedSectionIds:async()=>[],
+ readLayout:async()=>layout,readAssignedLayout:async()=>layout,saveLayout:async()=>null,
  replaceSectionWaiters:async()=>null,canAccessServiceUnit:async()=>false,canAccessServiceUnitInTransaction:async()=>false,
 };
 const empty:FloorMapSourceReader={readSources:async()=>({sessions:[],orderLines:[],assistanceRequests:[]})};

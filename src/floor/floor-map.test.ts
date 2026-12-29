@@ -10,7 +10,7 @@ const layout:FloorLayout={layoutVersion:3,assignmentVersion:2,
  sections:[],areas:[],tables:[{serviceUnitId:'table-1',areaId:'area-1',x:0,y:0,width:800,height:800,rotationDegrees:0,sortOrder:0}]};
 const floorRepo:FloorRepository={
  readLayout:async()=>layout,saveLayout:async()=>null,getAssignedSectionIds:async()=>[],
- replaceSectionWaiters:async()=>null,canAccessServiceUnit:async()=>false,
+ replaceSectionWaiters:async()=>null,canAccessServiceUnit:async()=>false,canAccessServiceUnitInTransaction:async()=>false,
 };
 const empty:FloorMapSourceReader={readSources:async()=>({sessions:[],orderLines:[],assistanceRequests:[]})};
 const read=(sources:FloorMapSourceReader)=>new FloorMapReadService(new FloorService(floorRepo),sources,()=>new Date('2026-12-29T00:00:00Z'));

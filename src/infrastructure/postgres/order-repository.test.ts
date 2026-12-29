@@ -41,6 +41,16 @@ function lineRow(overrides: Record<string, unknown> = {}) {
     created_at: createdAt, ...overrides,
   } as unknown as QueryResultRow;
 }
+function outboxRow(payload: Record<string, unknown>) {
+  return {
+    event_id: 'event-a', tenant_id: 'tenant-a', outlet_id: 'outlet-a',
+    aggregate_type: 'ORDER', aggregate_id: 'order-a', aggregate_sequence: '1',
+    event_type: 'OrderSubmitted', payload, status: 'PENDING', attempt_count: '0',
+    next_attempt_at: createdAt, created_at: createdAt, last_attempt_at: null,
+    first_failed_at: null, delivered_at: null, last_error_code: null,
+    claim_token: null, claim_expires_at: null, row_version: '1',
+  } as unknown as QueryResultRow;
+}
 function result<R extends QueryResultRow>(rows: R[] = []): QueryResult<R> {
   return { rows, command: 'SELECT', rowCount: rows.length, oid: 0, fields: [] } as QueryResult<R>;
 }
@@ -181,12 +191,45 @@ test('submit transitions the order and all lines atomically', async () => {
       submitted_at: submittedAt, updated_at: submittedAt,
     })]);
     if (/FROM order_lines/.test(sql)) return result([lineRow({ status: 'SUBMITTED' })]);
+    if (/INSERT INTO outbox_events/.test(sql)) {
+      const payload = JSON.parse(String(values[6])) as Record<string, unknown>;
+      return result([outboxRow(payload)]);
+    }
     return result();
   });
   const submitted = await repository(db).submit({ ...scope, orderId: 'order-a', expectedVersion: 1, submittedAt });
   assert.equal(submitted?.status, 'SUBMITTED');
   assert.equal(submitted?.lines[0].status, 'SUBMITTED');
   assert.ok(db.transactionCalls.some((call) => /UPDATE order_lines SET status = 'SUBMITTED'/.test(call.sql)));
+  const append = db.transactionCalls.find((call) => /INSERT INTO outbox_events/.test(call.sql));
+  assert.ok(append, 'OrderSubmitted must use the same transaction executor');
+  assert.deepEqual(append.values.slice(0, 6), [
+    'tenant-a', 'outlet-a', 'ORDER', 'order-a', 1, 'OrderSubmitted',
+  ]);
+  const payload = JSON.parse(String(append.values[6])) as Record<string, unknown>;
+  assert.equal(payload.orderId, 'order-a');
+  assert.equal((payload.lines as Array<Record<string, unknown>>)[0].stationId, 'station-hot');
+  assert.equal((payload.lines as Array<Record<string, unknown>>)[0].lineId, 'line-a');
+});
+
+test('submit rolls back when the outbox append fails', async () => {
+  const db = route((sql) => {
+    if (/FROM service_unit_sessions/.test(sql)) return result([{ service_unit_session_id: 'session-a' } as QueryResultRow]);
+    if (/FROM customer_orders/.test(sql)) return result([orderRow({ subtotal_minor_units: '38400' })]);
+    if (/count\\(\\*\\)/.test(sql)) return result([{ count: '1' } as QueryResultRow]);
+    if (/UPDATE customer_orders/.test(sql)) return result([orderRow({
+      status: 'SUBMITTED', version: '2', subtotal_minor_units: '38400',
+      submitted_at: createdAt, updated_at: createdAt,
+    })]);
+    if (/FROM order_lines/.test(sql)) return result([lineRow({ status: 'SUBMITTED' })]);
+    if (/INSERT INTO outbox_events/.test(sql)) throw new Error('outbox append failed');
+    return result();
+  });
+  await assert.rejects(repository(db).submit({
+    ...scope, orderId: 'order-a', expectedVersion: 1, submittedAt: createdAt,
+  }), /outbox append failed/);
+  assert.ok(db.transactionCalls.some((call) => /UPDATE customer_orders/.test(call.sql)));
+  assert.ok(db.transactionCalls.some((call) => /INSERT INTO outbox_events/.test(call.sql)));
 });
 
 test('submit refuses an empty draft and a closed guest session', async () => {

@@ -61,7 +61,7 @@ function message(value: unknown): string {
   if (typeof value !== 'string' || value.length > MAX_MESSAGE) {
     throw new ApplicationError('VALIDATION_FAILED', 'Assistance message must be 1000 characters or fewer.');
   }
-  return value.trim();
+  return value;
 }
 function requireGuest(context: GuestContext, permission: 'assistance:create'): void {
   if (context.actorType !== 'GUEST' || context.role !== 'guest'

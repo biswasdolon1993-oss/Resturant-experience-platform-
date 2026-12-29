@@ -44,6 +44,9 @@ export interface AssistanceRepository {
   findStaffRequest(input: {
     readonly tenantId: string; readonly outletId: string; readonly requestId: string;
   }): Promise<AssistanceRequest | null>;
+  listOpen(input: {
+    readonly tenantId: string; readonly outletId: string; readonly serviceUnitIds: readonly string[];
+  }): Promise<readonly AssistanceRequest[]>;
   transition(input: {
     readonly tenantId: string; readonly outletId: string; readonly requestId: string;
     readonly expectedStatus: 'OPEN' | 'ACKNOWLEDGED';
@@ -120,6 +123,27 @@ export class AssistanceService {
     });
     if (!request) throw new ApplicationError('NOT_FOUND', 'Assistance request not found.');
     return request;
+  }
+
+  async listOpen(context: StaffContext, serviceUnitIds: readonly string[]): Promise<readonly AssistanceRequest[]> {
+    requireStaff(context, 'assistance:acknowledge');
+    if (!Array.isArray(serviceUnitIds) || serviceUnitIds.length > 500
+      || !serviceUnitIds.every((id) => typeof id === 'string' && id.trim().length > 0)) {
+      throw new ApplicationError('VALIDATION_FAILED', 'Assistance queue scope is invalid.');
+    }
+    const allowed: string[] = [];
+    for (const id of [...new Set(serviceUnitIds)]) {
+      if (await this.authorizeScope(context, id)) allowed.push(id);
+    }
+    if (allowed.length === 0) return Object.freeze([]);
+    return this.repository.listOpen({
+      tenantId: context.tenantId, outletId: context.outletId, serviceUnitIds: Object.freeze(allowed),
+    });
+  }
+
+  async getForStaff(context: StaffContext, requestId: string): Promise<AssistanceRequest> {
+    requireStaff(context, 'assistance:acknowledge');
+    return this.findStaffScoped(context, requestId);
   }
 
   async acknowledge(context: StaffContext, requestId: string): Promise<AssistanceRequest> {

@@ -182,7 +182,7 @@ test('addLine rolls back the aggregate when line insertion fails', async () => {
 
 test('submit transitions the order and all lines atomically', async () => {
   const submittedAt = new Date('2026-12-01T10:02:00Z');
-  const db = route((sql) => {
+  const db = route((sql, values) => {
     if (/FROM service_unit_sessions/.test(sql)) return result([{ service_unit_session_id: 'session-a' } as QueryResultRow]);
     if (/FROM customer_orders/.test(sql)) return result([orderRow({ subtotal_minor_units: '38400' })]);
     if (/count\(\*\)/.test(sql)) return result([{ count: '1' } as QueryResultRow]);
@@ -216,7 +216,7 @@ test('submit rolls back when the outbox append fails', async () => {
   const db = route((sql) => {
     if (/FROM service_unit_sessions/.test(sql)) return result([{ service_unit_session_id: 'session-a' } as QueryResultRow]);
     if (/FROM customer_orders/.test(sql)) return result([orderRow({ subtotal_minor_units: '38400' })]);
-    if (/count\\(\\*\\)/.test(sql)) return result([{ count: '1' } as QueryResultRow]);
+    if (/count\(\*\)/.test(sql)) return result([{ count: '1' } as QueryResultRow]);
     if (/UPDATE customer_orders/.test(sql)) return result([orderRow({
       status: 'SUBMITTED', version: '2', subtotal_minor_units: '38400',
       submitted_at: createdAt, updated_at: createdAt,

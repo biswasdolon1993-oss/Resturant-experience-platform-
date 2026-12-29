@@ -193,12 +193,12 @@ CREATE TABLE waiter_task_events (
 );
 
 CREATE FUNCTION reject_assistance_task_history_mutation()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $function$
 BEGIN
   RAISE EXCEPTION 'assistance and waiter task history is append-only'
     USING ERRCODE = '55000';
 END;
-$;
+$function$;
 
 CREATE TRIGGER assistance_request_events_no_mutation
   BEFORE UPDATE OR DELETE ON assistance_request_events

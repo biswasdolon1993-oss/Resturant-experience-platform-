@@ -80,6 +80,7 @@ export default function HomePage() {
           <span className="demo-stamp">ILLUSTRATIVE PREVIEW</span>
         </div>
 
+        <div key={active} className="animate-workspace-reveal">
         {active === 'FLOOR' && (
           <div className="floor-content">
             <div className="floor-summary"><div><b>Service unit map</b><span>Illustrative states · Not connected to physical occupancy</span></div><div className="legend"><span><i className="dot-success" />Served</span><span><i className="dot-warning" />Preparing</span><span><i className="dot-danger" />Assistance</span><span><i className="dot-idle" />Idle / session</span></div></div>
@@ -109,10 +110,11 @@ export default function HomePage() {
         {active === 'AI CORE' && (
           <div className="section-content ai-preview"><div className="ai-orb">✳</div><div><p className="eyebrow gold">ADVISORY LAYER · PREVIEW</p><h3>Your operations co-pilot starts with trusted data.</h3><p>When operational feeds are connected, this space can surface bottlenecks, service risks and margin opportunities. Recommendations remain advisory; staff retain control of decisions.</p><span className="coming-tag">AWAITING OPERATIONAL CONNECTION</span></div></div>
         )}
+        </div>
       </section>
 
       <nav className="action-dock" aria-label="Manager workspace navigation">
-        {navigation.map(item => <button key={item.id} className={active === item.id ? 'dock-item dock-active' : 'dock-item'} onClick={() => { setActive(item.id); if (item.id !== 'AI CORE') document.getElementById('workspace')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} aria-current={active === item.id ? 'page' : undefined}><span className="dock-icon">{item.icon}</span><span className="dock-label">{item.id}</span><span className="dock-subtitle">{item.subtitle}</span></button>)}
+        {navigation.map(item => <button key={item.id} className={active === item.id ? 'dock-item dock-active transition-all duration-200 ease-out active:scale-[0.95] active:bg-[#E5B96F]/10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#E5B96F]/50' : 'dock-item transition-all duration-200 ease-out active:scale-[0.95] active:bg-[#E5B96F]/10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#E5B96F]/50'} onClick={() => { setActive(item.id); if (window.matchMedia('(max-width: 600px)').matches) document.getElementById('workspace')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} aria-current={active === item.id ? 'page' : undefined}><span className="dock-icon">{item.icon}</span><span className="dock-label">{item.id}</span><span className="dock-subtitle">{item.subtitle}</span></button>)}
       </nav>
       <footer className="page-footer"><span>HOSPITALITY OPERATIONS PLATFORM</span><span>FOUNDATION PREVIEW <i /> LIVE SERVICES NOT YET CONNECTED</span></footer>
     </main>

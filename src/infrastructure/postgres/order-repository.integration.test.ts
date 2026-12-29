@@ -112,6 +112,7 @@ test('PostgresOrderRepository live PostgreSQL integration', {
 
   async function cleanup(): Promise<void> {
     for (const tenantId of tenantIds) {
+      await database.query('DELETE FROM outbox_events WHERE tenant_id = $1', [tenantId]);
       await database.query(
         'DELETE FROM order_lines WHERE tenant_id = $1',
         [tenantId],
@@ -186,6 +187,63 @@ test('PostgresOrderRepository live PostgreSQL integration', {
       assert.deepEqual(rows.rows[0], {
         status: 'SUBMITTED', subtotal_minor_units: '38400', line_count: '1',
       });
+      const events = await database.query<{
+        event_type: string; aggregate_sequence: string; payload: Record<string, unknown>;
+      }>(
+        `SELECT event_type, aggregate_sequence::text, payload
+         FROM outbox_events
+         WHERE tenant_id = $1 AND outlet_id = $2 AND aggregate_type = 'ORDER'
+           AND aggregate_id = $3`,
+        [fixture.scope.tenantId, fixture.scope.outletId, fixture.orderId],
+      );
+      assert.equal(events.rows.length, 1);
+      assert.equal(events.rows[0]?.event_type, 'OrderSubmitted');
+      assert.equal(events.rows[0]?.aggregate_sequence, '1');
+      const payload = events.rows[0]?.payload;
+      assert.equal(payload?.orderId, fixture.orderId);
+      const eventLines = payload?.lines as Array<Record<string, unknown>>;
+      assert.equal(eventLines[0]?.stationId, 'station-hot');
+      assert.equal(eventLines[0]?.lineId, line.lineId);
+      assert.equal((eventLines[0]?.snapshot as Record<string, unknown>)?.itemName, 'Paneer Bowl');
+
+      assert.equal(await repository.submit({
+        ...fixture.scope, orderId: fixture.orderId, expectedVersion: 2, submittedAt,
+      }), null);
+      const duplicateCheck = await database.query<{ count: string }>(
+        `SELECT count(*)::text AS count FROM outbox_events
+         WHERE tenant_id = $1 AND outlet_id = $2 AND aggregate_type = 'ORDER' AND aggregate_id = $3`,
+        [fixture.scope.tenantId, fixture.scope.outletId, fixture.orderId],
+      );
+      assert.equal(duplicateCheck.rows[0]?.count, '1');
+    });
+
+    await t.test('outbox uniqueness failure rolls back order and line submission', async () => {
+      const fixture = await createFixture('outbox-rollback');
+      const line = makeLine(fixture.scope, fixture.orderId);
+      await repository.addLine({
+        ...fixture.scope, orderId: fixture.orderId, expectedVersion: 1, line,
+      });
+      await database.query(
+        `INSERT INTO outbox_events
+          (tenant_id, outlet_id, aggregate_type, aggregate_id, aggregate_sequence, event_type, payload)
+         VALUES ($1, $2, 'ORDER', $3, 1, 'OrderSubmitted', '{}'::jsonb)`,
+        [fixture.scope.tenantId, fixture.scope.outletId, fixture.orderId],
+      );
+      await assert.rejects(repository.submit({
+        ...fixture.scope, orderId: fixture.orderId, expectedVersion: 2, submittedAt: new Date(),
+      }), (error: unknown) => (error as { code?: string }).code === '23505');
+      const persisted = await repository.findOwn({
+        ...fixture.scope, orderId: fixture.orderId,
+      });
+      assert.equal(persisted?.status, 'DRAFT');
+      assert.equal(persisted?.lines[0]?.status, 'DRAFT');
+      assert.equal(persisted?.version, 2);
+      const events = await database.query<{ count: string }>(
+        `SELECT count(*)::text AS count FROM outbox_events
+         WHERE tenant_id = $1 AND outlet_id = $2 AND aggregate_type = 'ORDER' AND aggregate_id = $3`,
+        [fixture.scope.tenantId, fixture.scope.outletId, fixture.orderId],
+      );
+      assert.equal(events.rows[0]?.count, '1');
     });
 
     await t.test('rolls back a failed line insert without changing subtotal, version or existing lines', async () => {

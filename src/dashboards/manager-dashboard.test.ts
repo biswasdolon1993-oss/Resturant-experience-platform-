@@ -6,7 +6,7 @@ import type { StaffContext } from '../shared-kernel/request-context.ts';
 const snapshot:ManagerDashboardSnapshot={
  capturedAt:new Date('2026-12-29T00:00:00.000Z'),
  floor:{activeGuestSessions:2,configuredTables:8},
- orders:{activeSessionOrders:3,submittedLines:2,preparingLines:1,readyLines:1,servedLines:4},
+ orders:{submittedOrders:3,submittedLines:2,preparingLines:1,readyLines:1,servedLines:4},
  assistance:{open:1,acknowledged:2},waiterTasks:{open:3,confirmed:1},
 };
 function context(role:'waiter'|'manager'|'owner',permissions:StaffContext['permissions']):StaffContext{

@@ -10,7 +10,7 @@ const categoryRow = {
 };
 const itemRow = {
   tenant_id: 'tenant-a', outlet_id: 'outlet-a', item_id: 'item-a',
-  category_id: 'category-a', name: 'Paneer bowl', description: 'House bowl',
+  category_id: 'category-a', station_id: 'station-a', name: 'Paneer bowl',
   base_price_minor_units: '18000', available: true,
 };
 const groupRow = {
@@ -115,9 +115,24 @@ test('findCategory returns null for missing or foreign-scope records', async () 
   assert.equal(await repository(db).findCategory('tenant-a', 'outlet-b', 'category-a'), null);
 });
 
+
+test('findActiveKitchenStation is tenant/outlet scoped and requires active station', async () => {
+  const db = new FakeDatabase();
+  db.queryHandler = (sql) => /FROM kitchen_stations/.test(sql)
+    ? result([{ station_id: 'station-a' } as unknown as QueryResultRow])
+    : result([]);
+  assert.equal(await repository(db).findActiveKitchenStation('tenant-a', 'outlet-a', 'station-a'), true);
+  assert.deepEqual(db.calls[0].values, ['tenant-a', 'outlet-a', 'station-a']);
+  assert.match(db.calls[0].sql, /tenant_id = \$1 AND outlet_id = \$2 AND station_id = \$3 AND active = TRUE/);
+
+  db.queryHandler = () => result([]);
+  assert.equal(await repository(db).findActiveKitchenStation('tenant-a', 'outlet-b', 'station-a'), false);
+});
+
 test('createItem persists item, groups and options in one transaction and reloads it', async () => {
   const db = new FakeDatabase();
   db.queryHandler = (sql) => {
+    if (/FROM kitchen_stations/.test(sql)) return result([{ station_id: 'station-a' } as unknown as QueryResultRow]);
     if (/INSERT INTO menu_items/.test(sql)) return result([itemRow as unknown as QueryResultRow]);
     if (/SELECT tenant_id, outlet_id, item_id, category_id/.test(sql)) {
       return result([itemRow as unknown as QueryResultRow]);
@@ -127,7 +142,7 @@ test('createItem persists item, groups and options in one transaction and reload
     return result([]);
   };
   const created = await repository(db).createItem({
-    tenantId: 'tenant-a', outletId: 'outlet-a', categoryId: 'category-a',
+    tenantId: 'tenant-a', outletId: 'outlet-a', categoryId: 'category-a', stationId: 'station-a',
     name: 'Paneer bowl', description: 'House bowl', basePriceMinorUnits: 18000,
     customizationGroups: [{
       groupId: 'portion', name: 'Portion', required: true, minSelections: 1, maxSelections: 1,
@@ -141,23 +156,31 @@ test('createItem persists item, groups and options in one transaction and reload
   assert.equal(created.customizationGroups[0].options.length, 2);
   assert.equal(created.customizationGroups[0].options[1].priceDeltaMinorUnits, 1200);
   assert.equal(db.calls.length, 0);
-  assert.equal(db.transactionCalls.length, 7);
-  assert.match(db.transactionCalls[0].sql, /INSERT INTO menu_items/);
-  assert.match(db.transactionCalls[1].sql, /INSERT INTO customization_groups/);
-  assert.match(db.transactionCalls[2].sql, /INSERT INTO customization_options/);
+  assert.equal(db.transactionCalls.length, 8);
+  assert.match(db.transactionCalls[0].sql, /FROM kitchen_stations/);
+  assert.match(db.transactionCalls[0].sql, /active = TRUE/);
+  assert.match(db.transactionCalls[0].sql, /FOR UPDATE/);
+  assert.deepEqual(db.transactionCalls[0].values, ['tenant-a', 'outlet-a', 'station-a']);
+  assert.match(db.transactionCalls[1].sql, /INSERT INTO menu_items/);
+  assert.deepEqual(db.transactionCalls[1].values, [
+    'tenant-a', 'outlet-a', 'category-a', 'station-a', 'Paneer bowl', 'House bowl', 18000,
+  ]);
+  assert.match(db.transactionCalls[2].sql, /INSERT INTO customization_groups/);
   assert.match(db.transactionCalls[3].sql, /INSERT INTO customization_options/);
-  assert.deepEqual(db.transactionCalls[1].values.slice(0, 3), ['tenant-a', 'outlet-a', 'item-a']);
+  assert.match(db.transactionCalls[4].sql, /INSERT INTO customization_options/);
+  assert.deepEqual(db.transactionCalls[2].values.slice(0, 3), ['tenant-a', 'outlet-a', 'item-a']);
 });
 
 test('createItem propagates transaction failure so partial catalog writes roll back', async () => {
   const db = new FakeDatabase();
   db.queryHandler = (sql) => {
+    if (/FROM kitchen_stations/.test(sql)) return result([{ station_id: 'station-a' } as unknown as QueryResultRow]);
     if (/INSERT INTO menu_items/.test(sql)) return result([itemRow as unknown as QueryResultRow]);
     if (/INSERT INTO customization_options/.test(sql)) throw new Error('simulated option insert failure');
     return result([]);
   };
   await assert.rejects(repository(db).createItem({
-    tenantId: 'tenant-a', outletId: 'outlet-a', categoryId: 'category-a',
+    tenantId: 'tenant-a', outletId: 'outlet-a', categoryId: 'category-a', stationId: 'station-a',
     name: 'Paneer bowl', description: '', basePriceMinorUnits: 18000,
     customizationGroups: [{
       groupId: 'portion', name: 'Portion', required: true, minSelections: 1, maxSelections: 1,
@@ -165,7 +188,7 @@ test('createItem propagates transaction failure so partial catalog writes roll b
     }],
   }), /simulated option insert failure/);
   assert.equal(db.rolledBack, true);
-  assert.equal(db.transactionCalls.length, 3);
+  assert.equal(db.transactionCalls.length, 4);
 });
 
 test('findItem loads only a record in the requested tenant and outlet', async () => {

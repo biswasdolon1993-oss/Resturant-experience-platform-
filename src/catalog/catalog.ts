@@ -32,6 +32,8 @@ export interface MenuItem {
   readonly tenantId: string;
   readonly outletId: string;
   readonly categoryId: string;
+  /** Primary kitchen station; null is retained only for legacy unassigned records. */
+  readonly stationId: string | null;
   readonly name: string;
   readonly description: string;
   readonly basePriceMinorUnits: number;
@@ -46,6 +48,7 @@ export interface CreateCategoryInput {
 
 export interface CreateMenuItemInput {
   readonly categoryId: string;
+  readonly stationId: string;
   readonly name: string;
   readonly description?: string;
   readonly basePriceMinorUnits: number;
@@ -75,10 +78,12 @@ export interface CatalogRepository {
   }): Promise<MenuCategory>;
   listCategories(tenantId: string, outletId: string): Promise<readonly MenuCategory[]>;
   findCategory(tenantId: string, outletId: string, categoryId: string): Promise<MenuCategory | null>;
+  findActiveKitchenStation(tenantId: string, outletId: string, stationId: string): Promise<boolean>;
   createItem(input: {
     readonly tenantId: string;
     readonly outletId: string;
     readonly categoryId: string;
+    readonly stationId: string;
     readonly name: string;
     readonly description: string;
     readonly basePriceMinorUnits: number;
@@ -297,7 +302,7 @@ export class CatalogService {
     return Object.freeze({
       categories: Object.freeze(activeCategories),
       items: Object.freeze(items.filter(
-        (item) => item.available && activeCategoryIds.has(item.categoryId),
+        (item) => item.available && item.stationId !== null && activeCategoryIds.has(item.categoryId),
       )),
     });
   }
@@ -309,10 +314,18 @@ export class CatalogService {
     if (!category || !category.active) {
       throw new ApplicationError('NOT_FOUND', 'Active menu category not found.');
     }
+    const stationId = requireIdentifier(input?.stationId, 'Kitchen station ID');
+    const stationIsActive = await this.repository.findActiveKitchenStation(
+      context.tenantId, context.outletId, stationId,
+    );
+    if (!stationIsActive) {
+      throw new ApplicationError('NOT_FOUND', 'Active kitchen station not found in this outlet.');
+    }
     return this.repository.createItem({
       tenantId: context.tenantId,
       outletId: context.outletId,
       categoryId,
+      stationId,
       name: cleanText(input?.name, 'Menu item name', NAME_MAX),
       description: input.description === undefined
         ? ''
@@ -360,7 +373,9 @@ export class CatalogService {
       throw new ApplicationError('INTERNAL', 'Consistent catalog snapshot reads are not available.');
     }
     const item = await snapshotRepository.findItemSnapshot(context.tenantId, context.outletId, id);
-    if (!item || !item.available) throw new ApplicationError('NOT_FOUND', 'Available menu item not found.');
+    if (!item || !item.available || item.stationId === null) {
+      throw new ApplicationError('NOT_FOUND', 'Available menu item not found.');
+    }
     return Object.freeze({ item, pricing: priceMenuItem(item, selections) });
   }
 
@@ -378,7 +393,9 @@ export class CatalogService {
       throw new ApplicationError('VALIDATION_FAILED', 'Customization selections are invalid.');
     }
     const item = await this.repository.findItem(context.tenantId, context.outletId, id);
-    if (!item || !item.available) throw new ApplicationError('NOT_FOUND', 'Available menu item not found.');
+    if (!item || !item.available || item.stationId === null) {
+      throw new ApplicationError('NOT_FOUND', 'Available menu item not found.');
+    }
     return priceMenuItem(item, selections);
   }
 }

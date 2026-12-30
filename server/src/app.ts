@@ -4,9 +4,11 @@ import type { ApiEnvironment } from './config/environment.ts';
 import type { ApiDependencies } from './composition/dependencies.ts';
 import { registerApiErrorHandler } from './plugins/error-handler.ts';
 import { registerHealthRoutes } from './routes/health.ts';
+import { registerGuestRoutes } from './routes/guest.ts';
+import { registerOrderRoutes } from './routes/orders.ts';
 
 export interface BuildApiAppOptions {
-  readonly environment: Pick<ApiEnvironment, 'nodeEnv' | 'logLevel'>;
+  readonly environment: Pick<ApiEnvironment, 'nodeEnv' | 'logLevel' | 'guestSessionSigningSecret'>;
   readonly dependencies: ApiDependencies;
 }
 
@@ -21,6 +23,8 @@ export async function buildApiApp(options: BuildApiAppOptions): Promise<FastifyI
 
   registerApiErrorHandler(app);
   await registerHealthRoutes(app);
+  await registerGuestRoutes(app, options.dependencies, options.environment.guestSessionSigningSecret);
+  await registerOrderRoutes(app, options.dependencies, options.environment.guestSessionSigningSecret);
 
   app.addHook('onClose', async () => {
     await options.dependencies.close();

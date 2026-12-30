@@ -170,6 +170,7 @@ test('PostgresKitchenStationAssignmentRepository live PostgreSQL integration', {
   }
 
   async function readEvents(fixture: Fixture): Promise<Array<{
+    event_id: string;
     staff_account_id: string;
     event_type: string;
   }>> {
@@ -177,7 +178,7 @@ test('PostgresKitchenStationAssignmentRepository live PostgreSQL integration', {
       staff_account_id: string;
       event_type: string;
     }>(
-      `SELECT staff_account_id, event_type
+      `SELECT event_id, staff_account_id, event_type
        FROM kitchen_station_assignment_events
        WHERE tenant_id = $1 AND outlet_id = $2 AND station_id = $3
        ORDER BY occurred_at, event_id`,
@@ -390,7 +391,7 @@ test('PostgresKitchenStationAssignmentRepository live PostgreSQL integration', {
       await assert.rejects(database.transaction((tx) => tx.query(
         `DELETE FROM kitchen_station_assignment_events
          WHERE tenant_id = $1 AND outlet_id = $2 AND event_id = $3`,
-        [fixture.tenantId, fixture.outletId, event],
+        [fixture.tenantId, fixture.outletId, event.event_id],
       )), (error: unknown) => (error as { code?: string }).code === '55000');
 
       await assert.rejects(database.transaction((tx) => tx.query(

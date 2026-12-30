@@ -26,7 +26,8 @@ export class HashWasmArgon2idPasswordVerifier implements StaffPasswordHashVerifi
       || !Number.isSafeInteger(iterations) || iterations < 2 || iterations > 5
       || !Number.isSafeInteger(parallelism) || parallelism < 1 || parallelism > 4
       || salt.length < 16 || salt.length > 64 || digest.length < 32 || digest.length > 64
-      || salt.toString('base64') !== match[4] || digest.toString('base64') !== match[5]) {
+      || salt.toString('base64').replace(/=+$/, '') !== match[4]!.replace(/=+$/, '')
+      || digest.toString('base64').replace(/=+$/, '') !== match[5]!.replace(/=+$/, '')) {
       return false;
     }
 

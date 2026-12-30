@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import type { ApiDependencies } from '../composition/dependencies.ts';
 import type { ApiEnvironment } from '../config/environment.ts';
+import { ApplicationError } from '../../../src/shared-kernel/errors.ts';
 import { validateRequest } from '../plugins/validation.ts';
 import { resolveGuestContext } from '../plugins/guest-context.ts';
 import { validateStaffCsrf, withStaffContext } from '../plugins/staff-context.ts';
@@ -28,7 +29,7 @@ export async function registerAssistanceRoutes(app:FastifyInstance,dependencies:
     return reply.code(201).send(response(result));
   });
   app.get('/api/v1/guest/assistance/:requestId',async request=>{
-    if(!dependencies.assistance) throw new Error('Assistance is unavailable.');
+    if(!dependencies.assistance) throw new ApplicationError('INTERNAL','Assistance is unavailable.');
     const context=await resolveGuestContext(request,dependencies.guestSessions,signingSecret);
     const params=validateRequest(idSchema,request.params);
     return response(await dependencies.assistance.getOwn(context,params.requestId));

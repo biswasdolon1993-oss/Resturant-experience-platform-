@@ -133,6 +133,9 @@ function scopeFor(context: GuestContext): OrderScope {
   });
 }
 function snapshotItem(item: MenuItem, selected: readonly SelectedCustomization[]): OrderLineSnapshot {
+  if (item.stationId === null) {
+    throw new ApplicationError('CONFLICT_STATE', 'The menu item has no kitchen station assigned.');
+  }
   const customizations = selected.map((selection): OrderCustomizationSnapshot => {
     const group = item.customizationGroups.find((candidate) => candidate.groupId === selection.groupId);
     if (!group) throw new ApplicationError('CONFLICT_STATE', 'The menu changed while the order was being prepared.');

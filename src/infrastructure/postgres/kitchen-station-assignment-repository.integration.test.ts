@@ -92,7 +92,7 @@ test('PostgresKitchenStationAssignmentRepository live PostgreSQL integration', {
     outletId: string;
     otherOutletId: string;
     stationId: string;
-    actorId: string;
+    actorAccountId: string;
     kitchenAId: string;
     kitchenBId: string;
     waiterId: string;
@@ -164,7 +164,7 @@ test('PostgresKitchenStationAssignmentRepository live PostgreSQL integration', {
     );
 
     return {
-      tenantId, outletId, otherOutletId, stationId, actorId,
+      tenantId, outletId, otherOutletId, stationId, actorAccountId: actorId,
       kitchenAId, kitchenBId, waiterId, removedKitchenId, otherOutletKitchenId,
     };
   }

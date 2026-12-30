@@ -8,6 +8,10 @@ function dependencies(): { value: ApiDependencies; closed: () => boolean } {
   let isClosed = false;
   const value = {
     database: {} as ApiDependencies['database'],
+    guestSessions: {} as ApiDependencies['guestSessions'],
+    guestSessionInitialization: {} as ApiDependencies['guestSessionInitialization'],
+    catalog: {} as ApiDependencies['catalog'],
+    ordering: {} as ApiDependencies['ordering'],
     async close() { isClosed = true; },
   };
   return { value, closed: () => isClosed };

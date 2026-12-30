@@ -29,6 +29,7 @@ test('rejects malformed hashes and unsafe Argon2id parameters before verificatio
   assert.equal(await verifier.verify('password', 'not-an-argon2id-hash'), false);
   assert.equal(await verifier.verify('password', '$argon2id$v=19$m=999999999,t=3,p=1$c2FsdHNhbHQ=$ZGlnZXN0'), false);
   assert.equal(await verifier.verify('password', '$argon2i$v=19$m=19456,t=2,p=1$c2FsdHNhbHQ=$ZGlnZXN0'), false);
-  assert.equal(await verifier.verify('', await encodedHash('')), false);
+  const validHash = await encodedHash('non-empty password');
+  assert.equal(await verifier.verify('', validHash), false);
   assert.equal(await verifier.verify('x'.repeat(1025), await encodedHash('x')), false);
 });

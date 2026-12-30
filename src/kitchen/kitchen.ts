@@ -86,8 +86,8 @@ function snapshotCopy(value: OrderSubmittedItemSnapshot): OrderSubmittedItemSnap
     return Object.freeze({
       groupId: requiredText(group.groupId, 'Customization group ID'),
       groupName: requiredText(group.groupName, 'Customization group name'),
-      optionIds: Object.freeze(group.optionIds.map((id) => requiredText(id, 'Customization option ID'))),
-      optionNames: Object.freeze(group.optionNames.map((name) => requiredText(name, 'Customization option name'))),
+      optionIds: Object.freeze(group.optionIds.map((id: string) => requiredText(id, 'Customization option ID'))),
+      optionNames: Object.freeze(group.optionNames.map((name: string) => requiredText(name, 'Customization option name'))),
       priceDeltaMinorUnits: signedInteger(group.priceDeltaMinorUnits, 'Customization price adjustment'),
     });
   });

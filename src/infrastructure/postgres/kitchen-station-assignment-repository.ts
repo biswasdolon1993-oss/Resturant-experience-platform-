@@ -45,6 +45,24 @@ export class PostgresKitchenStationAssignmentRepository {
     return result.rows.length===1;
   }
 
+  async canAccessInTransaction(input:{tenantId:string;outletId:string;staffAccountId:string;stationId:string},transaction:unknown):Promise<boolean> {
+    if(!transaction||typeof (transaction as {query?:unknown}).query!=='function') return false;
+    const tenantId=uuid(input.tenantId,'Tenant ID'),outletId=uuid(input.outletId,'Outlet ID');
+    const staffId=uuid(input.staffAccountId,'Staff account ID'),stationId=uuid(input.stationId,'Kitchen station ID');
+    const executor=transaction as {query:(sql:string,values?:readonly unknown[])=>Promise<{rows:unknown[]}>};
+    const result=await executor.query(
+      `SELECT 1
+       FROM kitchen_station_staff_assignments a
+       JOIN kitchen_stations s ON s.tenant_id=a.tenant_id AND s.outlet_id=a.outlet_id
+         AND s.station_id=a.station_id AND s.active=TRUE
+       JOIN staff_outlet_memberships m ON m.tenant_id=a.tenant_id AND m.outlet_id=a.outlet_id
+         AND m.account_id=a.staff_account_id AND m.role='kitchen' AND m.status='ACTIVE'
+       WHERE a.tenant_id=$1 AND a.outlet_id=$2 AND a.staff_account_id=$3
+         AND a.station_id=$4 AND a.active=TRUE LIMIT 1`,
+      [tenantId,outletId,staffId,stationId]);
+    return result.rows.length===1;
+  }
+
   async replaceForStation(input:{tenantId:string;outletId:string;stationId:string;actorAccountId:string;staffAccountIds:readonly string[];changedAt:Date}):Promise<void> {
     const tenantId=uuid(input.tenantId,'Tenant ID'),outletId=uuid(input.outletId,'Outlet ID');
     const stationId=uuid(input.stationId,'Kitchen station ID'),actorId=uuid(input.actorAccountId,'Actor account ID');

@@ -15,8 +15,8 @@ test('guest QR-to-order HTTP journey against live PostgreSQL', {
     : false,
 }, async (t) => {
   const databaseUrl = new URL(connectionString!);
-  const databaseName = databaseUrl.pathname.replace(/^\\/+/, '');
-  const hostname = databaseUrl.hostname.replace(/^\\[|\\]$/g, '').toLowerCase();
+  const databaseName = databaseUrl.pathname.replace(/^\/+/, '');
+  const hostname = databaseUrl.hostname.replace(/^\[|\]$/g, '').toLowerCase();
   const isLoopbackHost = hostname === 'localhost'
     || (isIP(hostname) === 4 && Number(hostname.split('.')[0]) === 127)
     || (isIP(hostname) === 6 && hostname === '::1');
@@ -141,6 +141,7 @@ test('guest QR-to-order HTTP journey against live PostgreSQL', {
       },
       dependencies,
     });
+    app = api;
 
     await t.test('rejects guest menu access without a valid session token', async () => {
       const response = await api.inject({ method: 'GET', url: '/api/v1/guest/menu' });

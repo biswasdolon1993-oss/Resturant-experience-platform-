@@ -9,11 +9,11 @@ export const tableAssistanceInputSchema = z.object({
 
 export type TableAssistanceInput = z.infer<typeof tableAssistanceInputSchema>;
 
-const SENSITIVE_TERMS = /\\b(allerg(?:y|ic)|chok(?:e|ing)|injur(?:y|ed)|unsafe|harass(?:ment|ed)?|threat(?:en)?|discriminat(?:ion|ed)|fraud|scam)\\b/iu;
+const SENSITIVE_TERMS = /\b(allerg(?:y|ic)|chok(?:e|ing)|injur(?:y|ed)|unsafe|harass(?:ment|ed)?|threat(?:en)?|discriminat(?:ion|ed)|fraud|scam)\b/iu;
 const CATEGORY_TERMS = {
-  WAITER: /\\b(waiter|server|staff member)\\b/iu,
-  WATER: /\\b(water|drinking water)\\b/iu,
-  BILL: /\\b(bill|check|invoice)\\b/iu,
+  WAITER: /\b(waiter|server|staff member)\b/iu,
+  WATER: /\b(water|drinking water)\b/iu,
+  BILL: /\b(bill|check|invoice)\b/iu,
 } as const;
 
 function classifyRequest(input: TableAssistanceInput): TableAssistanceInput['requestType'] {

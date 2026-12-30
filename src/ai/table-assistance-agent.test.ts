@@ -11,7 +11,14 @@ test('Table Assistance proposes an approved response category for a water reques
   assert.equal(result.targetId, 'request-1');
 });
 
-test('Table Assistance can conservatively classify an unambiguous request message', () => {\n  const result = suggestTableAssistance({\n    requestId: 'request-water', requestType: 'GENERAL', customerMessage: 'Could you bring drinking water?',\n  });\n  assert.equal(result.reasonCode, 'WATER_REQUEST');\n});\n\ntest('Table Assistance routes sensitive concerns to a human without giving advice', () => {
+test('Table Assistance can conservatively classify an unambiguous request message', () => {
+  const result = suggestTableAssistance({
+    requestId: 'request-water', requestType: 'GENERAL', customerMessage: 'Could you bring drinking water?',
+  });
+  assert.equal(result.reasonCode, 'WATER_REQUEST');
+});
+
+test('Table Assistance routes sensitive concerns to a human without giving advice', () => {
   const result = suggestTableAssistance({
     requestId: 'request-2', requestType: 'GENERAL', customerMessage: 'I have a severe food allergy.',
   });

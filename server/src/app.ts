@@ -25,6 +25,26 @@ export async function buildApiApp(options: BuildApiAppOptions): Promise<FastifyI
     requestTimeout: 30_000,
   });
 
+  app.addHook('onRequest', async (request, reply) => {
+    const origin = request.headers.origin;
+    if (typeof origin === 'string' && options.environment.staffWebOrigins.includes(origin)) {
+      reply.header('Access-Control-Allow-Origin', origin);
+      reply.header('Access-Control-Allow-Credentials', 'true');
+      reply.header('Vary', 'Origin');
+    }
+  });
+  app.options('/api/v1/*', async (request, reply) => {
+    const origin = request.headers.origin;
+    if (typeof origin !== 'string' || !options.environment.staffWebOrigins.includes(origin)) {
+      return reply.code(403).send({ code: 'FORBIDDEN', message: 'Request origin is not allowed.' });
+    }
+    return reply
+      .header('Access-Control-Allow-Methods', 'GET,POST,PUT,OPTIONS')
+      .header('Access-Control-Allow-Headers', 'Content-Type, X-CSRF-Token, X-Outlet-Id, Idempotency-Key, Authorization')
+      .header('Access-Control-Max-Age', '600')
+      .code(204).send();
+  });
+
   registerApiErrorHandler(app);
   await registerHealthRoutes(app);
   await registerGuestRoutes(app, options.dependencies, options.environment.guestSessionSigningSecret);

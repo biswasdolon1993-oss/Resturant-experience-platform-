@@ -13,7 +13,7 @@ function dependencies(): { value: ApiDependencies; closed: () => boolean } {
   return { value, closed: () => isClosed };
 }
 
-const environment = { nodeEnv: 'test' as const, logLevel: 'silent' as const };
+const environment = { nodeEnv: 'test' as const, logLevel: 'silent' as const, guestSessionSigningSecret: 'test-only-secret-material-at-least-32-bytes' };
 
 test('health endpoint reports liveness without exposing infrastructure details', async () => {
   const deps = dependencies();

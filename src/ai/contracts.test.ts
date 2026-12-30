@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { z } from 'zod';
 import {
   aiAgentResultSchema,
   aiInvocationMetadataSchema,
@@ -51,19 +52,8 @@ test('AI result accepts a bounded proposal and rejects unknown fields', () => {
 
 test('agent-specific input schemas reject unrecognised fields', () => {
   const schema = defineAgentInputSchema(
-    // A caller supplies a strict, domain-owned DTO schema.
-    (awaitImportZodObject()),
+    z.object({ itemId: z.string().min(1) }).strict(),
   );
   assert.equal(schema.safeParse({ itemId: 'item-1' }).success, true);
   assert.equal(schema.safeParse({ itemId: 'item-1', tenantId: 'forged' }).success, false);
 });
-
-function awaitImportZodObject() {
-  // Kept synchronous so this test uses the same Node test runtime as the app.
-  const { z } = requireZodForTest();
-  return z.object({ itemId: z.string().min(1) }).strict();
-}
-
-function requireZodForTest() {
-  return { z: (globalThis as unknown as { __unused?: never }).__unused };
-}

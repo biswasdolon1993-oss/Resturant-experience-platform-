@@ -8,6 +8,23 @@ const environmentSchema = z.object({
   DATABASE_URL: z.string().trim().min(1, 'DATABASE_URL is required.'),
   GUEST_SESSION_SIGNING_SECRET: z.string().refine((value) => Buffer.byteLength(value, 'utf8') >= 32, 'GUEST_SESSION_SIGNING_SECRET must contain at least 32 bytes.'),
   STAFF_WEB_ORIGINS: z.string().default('http://localhost:3000'),
+}).superRefine((value, context) => {
+  const origins = value.STAFF_WEB_ORIGINS.split(',').map((origin) => origin.trim()).filter(Boolean);
+  if (origins.length === 0) {
+    context.addIssue({ code: 'custom', path: ['STAFF_WEB_ORIGINS'], message: 'At least one trusted staff web origin is required.' });
+    return;
+  }
+  for (const origin of origins) {
+    let parsed: URL;
+    try { parsed = new URL(origin); } catch {
+      context.addIssue({ code: 'custom', path: ['STAFF_WEB_ORIGINS'], message: 'Every staff web origin must be a valid origin URL.' });
+      continue;
+    }
+    if (parsed.origin !== origin || parsed.username || parsed.password ||
+      (value.NODE_ENV === 'production' && parsed.protocol !== 'https:')) {
+      context.addIssue({ code: 'custom', path: ['STAFF_WEB_ORIGINS'], message: 'Staff origins must be exact origin URLs; production origins must use HTTPS.' });
+    }
+  }
 });
 
 export interface ApiEnvironment {

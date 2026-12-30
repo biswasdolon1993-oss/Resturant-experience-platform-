@@ -2,14 +2,8 @@ import type { FastifyRequest } from 'fastify';
 import { verifyGuestSessionToken } from '../../../src/guest-sessions/guest-session-tokens.ts';
 import type { GuestSessionsRepository } from '../../../src/guest-sessions/guest-sessions.ts';
 import type { GuestContext } from '../../../src/shared-kernel/request-context.ts';
+import { permissionsFor } from '../../../src/shared-kernel/permissions.ts';
 import { ApplicationError } from '../../../src/shared-kernel/errors.ts';
-
-const GUEST_PERMISSIONS = Object.freeze([
-  'menu:read',
-  'order:create',
-  'order:read:own',
-  'order:modify:own',
-] as const);
 
 /** Verifies the bearer token and re-reads the referenced OPEN session on every request. */
 export async function resolveGuestContext(
@@ -46,6 +40,6 @@ export async function resolveGuestContext(
     serviceUnitType: 'TABLE',
     serviceUnitSessionId: claims.serviceUnitSessionId,
     role: 'guest',
-    permissions: GUEST_PERMISSIONS,
+    permissions: permissionsFor('guest'),
   });
 }

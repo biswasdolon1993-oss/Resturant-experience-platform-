@@ -4,7 +4,6 @@ import {
   aiInvocationMetadataSchema,
   type AiAgentId,
   type AiAgentResult,
-  type AiInvocationContext,
 } from './contracts.ts';
 import { invokeAgent, type AgentInputSchema, type AiAgentAdapter } from './adapter.ts';
 import { orderAiInputSchema, suggestOrderCustomization } from './order-agent.ts';
@@ -49,7 +48,7 @@ export interface AiInvocationAuditRecord {
   readonly agentId: AiAgentId;
   readonly contextVersion: number;
   readonly outcome: AiAgentResult['status'];
-  readonly proposalKind: AiAgentResult extends infer _T ? string | null : never;
+  readonly proposalKind: string | null;
   readonly recordedAt: number;
 }
 export interface AiInvocationAuditSink {

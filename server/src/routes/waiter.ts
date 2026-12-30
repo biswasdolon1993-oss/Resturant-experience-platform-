@@ -35,4 +35,18 @@ export async function registerWaiterRoutes(app:FastifyInstance,dependencies:ApiD
       });
     });
   }
+
+  app.post('/api/v1/waiter/orders/:orderId/lines/:lineId/serve',async(request,reply)=>{
+    if(!validateStaffCsrf(request,environment.staffWebOrigins)) return reply.code(403).send({code:'FORBIDDEN',message:'Request could not be verified.'});
+    const params=validateRequest(z.object({orderId:z.string().uuid(),lineId:z.string().uuid()}).strict(),request.params);
+    const requestId=request.headers['idempotency-key'];
+    if(typeof requestId!=='string'||!z.string().uuid().safeParse(requestId).success){
+      return reply.code(400).send({code:'VALIDATION_FAILED',message:'A UUID Idempotency-Key header is required.'});
+    }
+    if(!dependencies.ordering) return reply.code(503).send({code:'UNAVAILABLE',message:'Order serving is unavailable.'});
+    return withStaffContext(request,dependencies,async context=>{
+      const order=await dependencies.ordering!.serveLine(context,params.orderId,params.lineId,requestId);
+      return {orderId:order.orderId,status:order.status,lines:order.lines.map(line=>({lineId:line.lineId,status:line.status}))};
+    });
+  });
 }

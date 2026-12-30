@@ -9,7 +9,7 @@ export const tableAssistanceInputSchema = z.object({
 
 export type TableAssistanceInput = z.infer<typeof tableAssistanceInputSchema>;
 
-const SENSITIVE_TERMS = /\\b(allerg(?:y|ic)|chok(?:e|ing)|injur(?:y|ed)|unsafe|harass(?:ment|ed)?|threat(?:en)?|discriminat(?:ion|ed)|fraud|scam)\\b/iu;
+const SENSITIVE_TERMS = /\b(allerg(?:y|ic)|chok(?:e|ing)|injur(?:y|ed)|unsafe|harass(?:ment|ed)?|threat(?:en)?|discriminat(?:ion|ed)|fraud|scam)\b/iu;
 
 export function suggestTableAssistance(value: unknown) {
   const input = tableAssistanceInputSchema.parse(value);

@@ -137,7 +137,7 @@ function hasNegationBefore(text: string, phrase: string): boolean {
   const index = text.indexOf(phrase);
   if (index < 0) return false;
   const prefix = text.slice(Math.max(0, index - 24), index);
-  return /(?:\bno|\bnot|\bwithout|\bavoid|\bexclude|\bless)\\s+(?:\\w+\\s+){0,2}$/u.test(prefix);
+  return /(?:\bno|\bnot|\bwithout|\bavoid|\bexclude|\bless)\s+(?:\w+\s+){0,2}$/u.test(prefix);
 }
 
 /**

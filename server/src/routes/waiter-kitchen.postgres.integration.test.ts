@@ -201,7 +201,12 @@ test('waiter and kitchen HTTP workflows against live PostgreSQL', {
       [tenantId, outletId, orderA, unitA, sessionA, earlier, now, orderB, unitB, sessionB],
     );
     await db.query(
-      "INSERT INTO order_lines (tenant_id,outlet_id,order_id,line_id,quantity,unit_price_minor_units,line_total_minor_units,item_snapshot,status,created_at) VALUES ($1,$2,$3,$4,1,1000,1000,'{}'::jsonb,'READY',$5),($1,$2,$6,$7,1,1000,1000,'{}'::jsonb,'READY',$5)",
+      "INSERT INTO order_lines (tenant_id,outlet_id,order_id,line_id,quantity,unit_price_minor_units,line_total_minor_units,item_snapshot,status,created_at) VALUES ($1,$2,$3,$4,1,1000,1000,
+        '{"itemId":"00000000-0000-4000-8000-000000000001","stationId":"00000000-0000-4000-8000-000000000002","itemName":"Test item","itemDescription":"","basePriceMinorUnits":1000,"customizations":[]}'::jsonb,
+        'READY',$5),
+        ($1,$2,$6,$7,1,1000,1000,
+        '{"itemId":"00000000-0000-4000-8000-000000000001","stationId":"00000000-0000-4000-8000-000000000002","itemName":"Test item","itemDescription":"","basePriceMinorUnits":1000,"customizations":[]}'::jsonb,
+        'READY',$5)",
       [tenantId, outletId, orderA, lineA, earlier, orderB, lineB],
     );
     await db.query(

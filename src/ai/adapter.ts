@@ -1,7 +1,7 @@
-import { z } from 'zod';
 import {
+  aiAgentIdSchema,
   aiAgentResultSchema,
-  type AiAgentId,
+  aiInvocationMetadataSchema,
   type AiAgentResult,
   type AiInvocationMetadata,
 } from './contracts.ts';
@@ -47,23 +47,18 @@ export async function invokeAgent<TInput>(
   let metadata: AiInvocationMetadata;
 
   try {
-    const parsedMetadata = aiAgentResultSchema.shape.agentId.parse(invocation.agentId);
-    metadata = {
+    metadata = aiInvocationMetadataSchema.parse({
       requestId: invocation.requestId,
-      agentId: parsedMetadata,
+      agentId: aiAgentIdSchema.parse(invocation.agentId),
       context: invocation.context,
-    };
-    // Metadata validation is intentionally strict and independent of input DTOs.
-    const { aiInvocationMetadataSchema } = await import('./contracts.ts');
-    metadata = aiInvocationMetadataSchema.parse(metadata);
-  } catch {
-    return terminalResult('REJECTED_INVALID', {
-      requestId: typeof invocation?.requestId === 'string' && invocation.requestId.length > 0
-        ? invocation.requestId.slice(0, 128)
-        : 'invalid-request',
-      agentId: 'CENTRAL_MANAGER',
-      context: { tenantId: 'invalid', outletId: 'invalid', contextVersion: 1, capturedAt: 0 },
     });
+  } catch {
+    return {
+      status: 'REJECTED_INVALID',
+      requestId: 'invalid-request',
+      agentId: 'CENTRAL_MANAGER',
+      contextVersion: 1,
+    };
   }
 
   let input: TInput;

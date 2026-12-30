@@ -122,7 +122,7 @@ test('Order AI enforces the guest instruction length limit', () => {
   }).success, false);
 });
 
-test('Order AI result schema rejects invented options and operational fields', () => {
+test('Order AI result schema rejects unsupported operational fields', () => {
   const valid = {
     status: 'SUGGESTED',
     itemId: 'menu-item-1',
@@ -142,4 +142,20 @@ test('Order AI result schema rejects invented options and operational fields', (
       priceMinorUnits: 0,
     }],
   }).success, false);
+});
+
+test('Order AI does not turn a negated option into a positive selection', () => {
+  const result = suggestOrderCustomization({
+    ...baseInput,
+    customerInstruction: 'Please do not make it hot.',
+    customizationGroups: [{
+      groupId: 'spice-level',
+      name: 'Spice Level',
+      minSelections: 1,
+      maxSelections: 1,
+      options: [{ optionId: 'hot', name: 'Hot', active: true }],
+    }],
+  });
+  assert.equal(result.status, 'NO_SUGGESTION');
+  assert.equal(result.originalInstruction, 'Please do not make it hot.');
 });

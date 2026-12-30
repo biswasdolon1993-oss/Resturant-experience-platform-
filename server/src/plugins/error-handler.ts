@@ -2,6 +2,10 @@ import type { FastifyInstance } from 'fastify';
 import { ZodError } from 'zod';
 import { ApplicationError, toSafeErrorResponse } from '../../../src/shared-kernel/errors.ts';
 
+function isFastifyValidationError(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'validation' in error;
+}
+
 function statusFor(error: unknown): number {
   if (error instanceof ApplicationError) {
     switch (error.code) {
@@ -14,7 +18,7 @@ function statusFor(error: unknown): number {
       case 'INTERNAL': return 500;
     }
   }
-  if (error instanceof ZodError) return 400;
+  if (error instanceof ZodError || isFastifyValidationError(error)) return 400;
   return 500;
 }
 
@@ -22,7 +26,7 @@ export function registerApiErrorHandler(app: FastifyInstance): void {
   app.setErrorHandler((error, request, reply) => {
     const statusCode = statusFor(error);
     if (statusCode >= 500) request.log.error({ err: error }, 'API request failed');
-    const safe = error instanceof ZodError
+    const safe = error instanceof ZodError || isFastifyValidationError(error)
       ? { code: 'VALIDATION_FAILED' as const, message: 'Request validation failed.' }
       : toSafeErrorResponse(error);
     return reply.code(statusCode).send(safe);

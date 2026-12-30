@@ -127,7 +127,10 @@ function matchesCommonPhrase(
   optionName: string,
 ): boolean {
   return COMMON_PHRASE_RULES.some((rule) =>
-    rule.phrases.some((phrase) => containsPhrase(instruction, phrase)) &&
+    rule.phrases.some((phrase) =>
+      containsPhrase(instruction, phrase) &&
+      !hasNegationBefore(instruction, normalize(phrase)),
+    ) &&
     rule.groupTerms.some((term) => normalize(groupName).includes(term)) &&
     rule.optionTerms.some((term) => normalize(optionName) === normalize(term)),
   );

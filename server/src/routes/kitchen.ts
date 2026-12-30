@@ -39,12 +39,14 @@ export async function registerKitchenRoutes(app:FastifyInstance,dependencies:Api
         [context.tenantId,context.outletId,[...stationIds]]);
       const tickets=ticketsResult.rows as unknown as TicketRow[];
       const ids=tickets.map(ticket=>ticket.ticket_id);
-      const itemsResult=ids.length?await dependencies.database!.query(
-        `SELECT ticket_id,ticket_item_id,line_id,quantity,customer_instructions,item_snapshot
-         FROM kitchen_ticket_items
-         WHERE tenant_id=$1 AND outlet_id=$2 AND ticket_id=ANY($3::uuid[])
-         ORDER BY ticket_id,ticket_item_id`,
-        [context.tenantId,context.outletId,ids]):{rows:unknown[]};
+      const itemsResult: {rows: unknown[]} = ids.length>0
+        ? await dependencies.database!.query(
+          `SELECT ticket_id,ticket_item_id,line_id,quantity,customer_instructions,item_snapshot
+           FROM kitchen_ticket_items
+           WHERE tenant_id=$1 AND outlet_id=$2 AND ticket_id=ANY($3::uuid[])
+           ORDER BY ticket_id,ticket_item_id`,
+          [context.tenantId,context.outletId,ids])
+        : {rows: []};
       const items=itemsResult.rows as ItemRow[];
       return tickets.map(ticket=>({
         ticketId:ticket.ticket_id,orderId:ticket.order_id,stationId:ticket.station_id,status:ticket.status,

@@ -54,7 +54,7 @@ function repository(
   };
 }
 function token(): string {
-  return createGuestSessionToken(claims, secret, Date.parse('2026-12-30T00:00:00.000Z'));
+  return createGuestSessionToken(claims, secret, Date.now());
 }
 
 test('guest context requires a bearer token', async () => {

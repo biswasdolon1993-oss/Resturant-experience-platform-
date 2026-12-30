@@ -15,6 +15,7 @@ import { PostgresFloorRepository } from '../../../src/floor/postgres-floor-repos
 import { PostgresKitchenTicketRepository } from '../../../src/infrastructure/postgres/kitchen-ticket-repository.ts';
 import { PostgresKitchenStationAssignmentRepository } from '../../../src/infrastructure/postgres/kitchen-station-assignment-repository.ts';
 import { GuestSessionInitializationService } from '../../../src/guest-sessions/guest-session-initialization.ts';
+import type { GuestSessionsRepository } from '../../../src/guest-sessions/guest-sessions.ts';
 import { CatalogService } from '../../../src/catalog/catalog.ts';
 import { OrderingService } from '../../../src/ordering/ordering.ts';
 import { AssistanceService } from '../../../src/assistance/assistance.ts';
@@ -29,7 +30,7 @@ import type { ApiEnvironment } from '../config/environment.ts';
 
 export interface ApiDependencies {
   readonly database: Database;
-  readonly guestSessions: PostgresGuestSessionsRepository;
+  readonly guestSessions: GuestSessionsRepository;
   readonly guestSessionInitialization: GuestSessionInitializationService;
   readonly catalog: CatalogService;
   readonly ordering: OrderingService;

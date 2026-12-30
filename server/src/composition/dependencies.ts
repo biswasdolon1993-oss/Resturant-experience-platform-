@@ -33,13 +33,13 @@ export interface ApiDependencies {
   readonly guestSessionInitialization: GuestSessionInitializationService;
   readonly catalog: CatalogService;
   readonly ordering: OrderingService;
-  readonly staffAuthentication: ReturnType<typeof createStaffAuthenticationService>;
-  readonly staffContextResolver: ReturnType<typeof createStaffContextResolver>;
-  readonly assistance: AssistanceService;
-  readonly waiterTasks: WaiterTaskService;
-  readonly floor: FloorService;
-  readonly kitchenTickets: PostgresKitchenTicketRepository;
-  readonly kitchenAssignments: PostgresKitchenStationAssignmentRepository;
+  readonly staffAuthentication?: ReturnType<typeof createStaffAuthenticationService>;
+  readonly staffContextResolver?: ReturnType<typeof createStaffContextResolver>;
+  readonly assistance?: AssistanceService;
+  readonly waiterTasks?: WaiterTaskService;
+  readonly floor?: FloorService;
+  readonly kitchenTickets?: PostgresKitchenTicketRepository;
+  readonly kitchenAssignments?: PostgresKitchenStationAssignmentRepository;
   close(): Promise<void>;
 }
 

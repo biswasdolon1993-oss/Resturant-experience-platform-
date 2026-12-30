@@ -7,6 +7,9 @@ import { registerHealthRoutes } from './routes/health.ts';
 import { registerGuestRoutes } from './routes/guest.ts';
 import { registerOrderRoutes } from './routes/orders.ts';
 import { registerStaffAuthenticationRoutes } from './routes/staff-auth.ts';
+import { registerAssistanceRoutes } from './routes/assistance.ts';
+import { registerWaiterRoutes } from './routes/waiter.ts';
+import { registerKitchenRoutes } from './routes/kitchen.ts';
 
 export interface BuildApiAppOptions {
   readonly environment: Pick<ApiEnvironment, 'nodeEnv' | 'logLevel' | 'guestSessionSigningSecret' | 'staffWebOrigins'>;
@@ -27,6 +30,9 @@ export async function buildApiApp(options: BuildApiAppOptions): Promise<FastifyI
   await registerGuestRoutes(app, options.dependencies, options.environment.guestSessionSigningSecret);
   await registerOrderRoutes(app, options.dependencies, options.environment.guestSessionSigningSecret);
   await registerStaffAuthenticationRoutes(app, options.dependencies, options.environment);
+  await registerAssistanceRoutes(app, options.dependencies, options.environment.guestSessionSigningSecret, options.environment);
+  await registerWaiterRoutes(app, options.dependencies, options.environment);
+  await registerKitchenRoutes(app, options.dependencies, options.environment);
 
   app.addHook('onClose', async () => {
     await options.dependencies.close();

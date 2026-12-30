@@ -3,7 +3,7 @@ import { loadApiEnvironment } from './config/environment.ts';
 import { createApiDependencies } from './composition/dependencies.ts';
 
 const environment = loadApiEnvironment();
-const dependencies = createApiDependencies(environment);
+const dependencies = await createApiDependencies(environment);
 const app = await buildApiApp({ environment, dependencies });
 
 let shuttingDown = false;

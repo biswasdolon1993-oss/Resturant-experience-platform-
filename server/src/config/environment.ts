@@ -6,6 +6,7 @@ const environmentSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65_535).default(4000),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   DATABASE_URL: z.string().trim().min(1, 'DATABASE_URL is required.'),
+  GUEST_SESSION_SIGNING_SECRET: z.string().refine((value) => Buffer.byteLength(value, 'utf8') >= 32, 'GUEST_SESSION_SIGNING_SECRET must contain at least 32 bytes.'),
 });
 
 export interface ApiEnvironment {
@@ -14,6 +15,7 @@ export interface ApiEnvironment {
   readonly port: number;
   readonly logLevel: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
   readonly databaseUrl: string;
+  readonly guestSessionSigningSecret: string;
 }
 
 /** Reads and validates API process configuration without exposing secret values. */
@@ -30,5 +32,6 @@ export function loadApiEnvironment(source: NodeJS.ProcessEnv = process.env): Api
     port: parsed.data.PORT,
     logLevel: parsed.data.LOG_LEVEL,
     databaseUrl: parsed.data.DATABASE_URL,
+    guestSessionSigningSecret: parsed.data.GUEST_SESSION_SIGNING_SECRET,
   });
 }

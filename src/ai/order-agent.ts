@@ -79,7 +79,7 @@ export type OrderAiSuggestion = z.infer<typeof orderAiSuggestionSchema>;
 export type OrderAiResult = z.infer<typeof orderAiResultSchema>;
 
 function normalize(value: string): string {
-  return value.toLocaleLowerCase('en').replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim();
+  return value.toLocaleLowerCase('en').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
 function containsPhrase(text: string, phrase: string): boolean {
@@ -137,7 +137,7 @@ function hasNegationBefore(text: string, phrase: string): boolean {
   const index = text.indexOf(phrase);
   if (index < 0) return false;
   const prefix = text.slice(Math.max(0, index - 24), index);
-  return /(?:\\bno|\\bnot|\\bwithout|\\bavoid|\\bexclude|\\bless)\\s+(?:\\w+\\s+){0,2}$/u.test(prefix);
+  return /(?:\bno|\bnot|\bwithout|\bavoid|\bexclude|\bless)\\s+(?:\\w+\\s+){0,2}$/u.test(prefix);
 }
 
 /**

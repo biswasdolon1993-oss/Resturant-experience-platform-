@@ -71,18 +71,20 @@ test('guest QR-to-order HTTP journey against live PostgreSQL', {
        VALUES ($1, $2, $3, $4, $5, $6, $7, 1000)`,
       [tenantId, outletId, itemId, categoryId, stationId, 'Paneer Bowl', 'Paneer with rice'],
     );
-    await seedDatabase.query(
-      `INSERT INTO customization_groups
-        (tenant_id, outlet_id, item_id, group_id, name, required, min_selections, max_selections)
-       VALUES ($1, $2, $3, 'portion', 'Portion', TRUE, 1, 1)`,
-      [tenantId, outletId, itemId],
-    );
-    await seedDatabase.query(
-      `INSERT INTO customization_options
-        (tenant_id, outlet_id, item_id, group_id, option_id, name, price_delta_minor_units, active)
-       VALUES ($1, $2, $3, 'portion', 'large', 'Large', 150, TRUE)`,
-      [tenantId, outletId, itemId],
-    );
+    await seedDatabase.transaction(async (tx) => {
+      await tx.query(
+        `INSERT INTO customization_groups
+          (tenant_id, outlet_id, item_id, group_id, name, required, min_selections, max_selections)
+         VALUES ($1, $2, $3, 'portion', 'Portion', TRUE, 1, 1)`,
+        [tenantId, outletId, itemId],
+      );
+      await tx.query(
+        `INSERT INTO customization_options
+          (tenant_id, outlet_id, item_id, group_id, option_id, name, price_delta_minor_units, active)
+         VALUES ($1, $2, $3, 'portion', 'large', 'Large', 150, TRUE)`,
+        [tenantId, outletId, itemId],
+      );
+    });
     await seedDatabase.query(
       `INSERT INTO service_units
         (tenant_id, outlet_id, service_unit_id, unit_type, display_name, status)
@@ -130,7 +132,7 @@ test('guest QR-to-order HTTP journey against live PostgreSQL', {
       guestSessionSigningSecret: signingSecret,
       staffWebOrigins: ['http://localhost:3000'],
     });
-    app = await buildApiApp({
+    const api = await buildApiApp({
       environment: {
         nodeEnv: 'test',
         logLevel: 'silent',
@@ -141,11 +143,11 @@ test('guest QR-to-order HTTP journey against live PostgreSQL', {
     });
 
     await t.test('rejects guest menu access without a valid session token', async () => {
-      const response = await app!.inject({ method: 'GET', url: '/api/v1/guest/menu' });
+      const response = await api.inject({ method: 'GET', url: '/api/v1/guest/menu' });
       assert.equal(response.statusCode, 403);
     });
 
-    const initialized = await app.inject({
+    const initialized = await api.inject({
       method: 'POST',
       url: '/api/v1/guest/sessions/initialize',
       payload: { qrSecret: primary.qrSecret },
@@ -155,7 +157,7 @@ test('guest QR-to-order HTTP journey against live PostgreSQL', {
     assert.ok(guestToken);
 
     await t.test('verified QR session reads only its real outlet menu', async () => {
-      const response = await app!.inject({
+      const response = await api.inject({
         method: 'GET',
         url: '/api/v1/guest/menu',
         headers: { authorization: 'Bearer ' + guestToken },
@@ -169,7 +171,7 @@ test('guest QR-to-order HTTP journey against live PostgreSQL', {
       assert.equal(menu.items.some((item) => item.itemId === other.itemId), false);
     });
 
-    const draftResponse = await app.inject({
+    const draftResponse = await api.inject({
       method: 'POST',
       url: '/api/v1/orders',
       headers: { authorization: 'Bearer ' + guestToken },
@@ -181,7 +183,7 @@ test('guest QR-to-order HTTP journey against live PostgreSQL', {
     assert.equal(draft.version, 1);
 
     await t.test('rejects unavailable customizations without persisting a line', async () => {
-      const response = await app!.inject({
+      const response = await api.inject({
         method: 'POST',
         url: '/api/v1/orders/' + draft.orderId + '/lines',
         headers: { authorization: 'Bearer ' + guestToken },
@@ -199,7 +201,7 @@ test('guest QR-to-order HTTP journey against live PostgreSQL', {
       assert.equal(persisted.rows[0]?.count, '0');
     });
 
-    const lineResponse = await app.inject({
+    const lineResponse = await api.inject({
       method: 'POST',
       url: '/api/v1/orders/' + draft.orderId + '/lines',
       headers: { authorization: 'Bearer ' + guestToken },
@@ -217,7 +219,7 @@ test('guest QR-to-order HTTP journey against live PostgreSQL', {
     assert.equal(withLine.lines[0]?.lineTotalMinorUnits, 2300);
     assert.equal(withLine.lines[0]?.status, 'DRAFT');
 
-    const submitResponse = await app.inject({
+    const submitResponse = await api.inject({
       method: 'POST',
       url: '/api/v1/orders/' + draft.orderId + '/submit',
       headers: { authorization: 'Bearer ' + guestToken },
@@ -229,7 +231,7 @@ test('guest QR-to-order HTTP journey against live PostgreSQL', {
     assert.equal(submitted.lines[0]?.status, 'SUBMITTED');
 
     await t.test('retrieves the submitted order for its owning guest session only', async () => {
-      const own = await app!.inject({
+      const own = await api.inject({
         method: 'GET',
         url: '/api/v1/orders/' + draft.orderId,
         headers: { authorization: 'Bearer ' + guestToken },
@@ -237,14 +239,14 @@ test('guest QR-to-order HTTP journey against live PostgreSQL', {
       assert.equal(own.statusCode, 200);
       assert.equal(own.json<{ status: string }>().status, 'SUBMITTED');
 
-      const otherInitialized = await app!.inject({
+      const otherInitialized = await api.inject({
         method: 'POST',
         url: '/api/v1/guest/sessions/initialize',
         payload: { qrSecret: other.qrSecret },
       });
       assert.equal(otherInitialized.statusCode, 201);
       const otherToken = otherInitialized.json<{ token: string }>().token;
-      const foreign = await app!.inject({
+      const foreign = await api.inject({
         method: 'GET',
         url: '/api/v1/orders/' + draft.orderId,
         headers: { authorization: 'Bearer ' + otherToken },
@@ -259,7 +261,7 @@ test('guest QR-to-order HTTP journey against live PostgreSQL', {
          WHERE tenant_id = $1 AND outlet_id = $2 AND service_unit_id = $3 AND credential_id = $4`,
         [primary.tenantId, primary.outletId, primary.serviceUnitId, primary.credentialId],
       );
-      const response = await app!.inject({
+      const response = await api.inject({
         method: 'POST',
         url: '/api/v1/guest/sessions/initialize',
         payload: { qrSecret: primary.qrSecret },

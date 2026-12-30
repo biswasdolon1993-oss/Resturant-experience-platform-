@@ -109,7 +109,9 @@ test('guest QR-to-order HTTP journey against live PostgreSQL', {
       await seedDatabase.query('DELETE FROM service_unit_qr_credentials WHERE tenant_id = $1', [tenantId]);
       await seedDatabase.query('DELETE FROM service_unit_sessions WHERE tenant_id = $1', [tenantId]);
       await seedDatabase.query('DELETE FROM service_units WHERE tenant_id = $1', [tenantId]);
-      await seedDatabase.query('DELETE FROM customization_options WHERE tenant_id = $1', [tenantId]);
+      // Deleting the group cascades to its options. Delete the parent first:
+      // deleting the final option separately fires the deferred cardinality trigger
+      // while the group still exists and correctly rejects an empty group.
       await seedDatabase.query('DELETE FROM customization_groups WHERE tenant_id = $1', [tenantId]);
       await seedDatabase.query('DELETE FROM menu_items WHERE tenant_id = $1', [tenantId]);
       await seedDatabase.query('DELETE FROM menu_categories WHERE tenant_id = $1', [tenantId]);

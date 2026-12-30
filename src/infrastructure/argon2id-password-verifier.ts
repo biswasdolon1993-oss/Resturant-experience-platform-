@@ -1,5 +1,5 @@
 import { argon2Verify } from 'hash-wasm';
-import type { StaffPasswordHashVerifier } from '../../shared-kernel/staff-credentials.ts';
+import type { StaffPasswordHashVerifier } from '../shared-kernel/staff-credentials.ts';
 
 const ENCODED_ARGON2ID = /^\$argon2id\$v=19\$m=(\d+),t=(\d+),p=(\d+)\$([A-Za-z0-9+/]+={0,2})\$([A-Za-z0-9+/]+={0,2})$/;
 

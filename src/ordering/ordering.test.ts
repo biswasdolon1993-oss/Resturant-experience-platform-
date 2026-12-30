@@ -201,6 +201,32 @@ test('adds catalog-validated options and server-calculated price', async () => {
   assert.equal(updated.lines[0].customerInstructions, 'Sauce on side');
   assert.ok(Object.isFrozen(updated.lines[0].snapshot));
 });
+test('rejects a legacy menu item without a kitchen station before persisting an order line', async () => {
+  const orders = new FakeOrderRepository();
+  const catalog = {
+    getPricedItemSnapshot: async () => ({
+      item: { ...item, stationId: null },
+      pricing: {
+        itemId: item.itemId,
+        basePriceMinorUnits: item.basePriceMinorUnits,
+        customizationPriceDeltaMinorUnits: 0,
+        unitPriceMinorUnits: item.basePriceMinorUnits,
+        selectedCustomizations: [],
+      },
+    }),
+  } as unknown as CatalogService;
+  const service = new OrderingService(orders, catalog);
+  const draft = await service.createDraft(guest);
+
+  await expectError(service.addLine(guest, draft.orderId, {
+    itemId: item.itemId,
+    quantity: 1,
+    customizations: [],
+  }), 'CONFLICT_STATE');
+
+  assert.equal(orders.orders.get(draft.orderId)?.lines.length, 0);
+});
+
 test('addLine obtains item details and price through exactly one catalog snapshot read', async () => {
   const { service, catalogRepository } = setup();
   const draft = await service.createDraft(guest);

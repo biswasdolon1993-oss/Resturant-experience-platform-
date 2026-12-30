@@ -21,7 +21,7 @@ export async function registerKitchenRoutes(app:FastifyInstance,dependencies:Api
       if(!context.permissions.includes('ticket:read:station')) throw new ApplicationError('FORBIDDEN','Kitchen ticket permission is required.');
       let stationIds:readonly string[];
       if(context.role==='manager'||context.role==='owner'){
-        const result=await dependencies.database!.query<{station_id:string}>(
+        const result=await dependencies.database!.query(
           `SELECT station_id FROM kitchen_stations WHERE tenant_id=$1 AND outlet_id=$2 AND active=TRUE ORDER BY station_id`,
           [context.tenantId,context.outletId]);
         stationIds=result.rows.map(row=>row.station_id);

@@ -1,50 +1,125 @@
+import { randomBytes } from 'node:crypto';
+import { argon2id } from 'hash-wasm';
 import { createPostgresDatabase } from '../../../src/infrastructure/postgres/database.ts';
 import type { Database } from '../../../src/infrastructure/postgres/database.ts';
 import { PostgresGuestSessionsRepository } from '../../../src/infrastructure/postgres/guest-sessions-repository.ts';
 import { PostgresGuestQrCredentialsRepository } from '../../../src/infrastructure/postgres/guest-qr-credentials-repository.ts';
 import { PostgresCatalogRepository } from '../../../src/infrastructure/postgres/catalog-repository.ts';
 import { PostgresOrderRepository } from '../../../src/infrastructure/postgres/order-repository.ts';
+import { PostgresStaffCredentialRepository } from '../../../src/infrastructure/postgres/staff-credential-repository.ts';
+import { PostgresStaffSessionRepository } from '../../../src/infrastructure/postgres/staff-session-repository.ts';
+import { PostgresStaffContextRepository } from '../../../src/infrastructure/postgres/staff-context-repository.ts';
+import { PostgresAssistanceRepository } from '../../../src/infrastructure/postgres/assistance-repository.ts';
+import { PostgresWaiterTaskRepository } from '../../../src/infrastructure/postgres/waiter-task-repository.ts';
+import { PostgresFloorRepository } from '../../../src/floor/postgres-floor-repository.ts';
+import { PostgresKitchenTicketRepository } from '../../../src/infrastructure/postgres/kitchen-ticket-repository.ts';
+import { PostgresKitchenStationAssignmentRepository } from '../../../src/infrastructure/postgres/kitchen-station-assignment-repository.ts';
 import { GuestSessionInitializationService } from '../../../src/guest-sessions/guest-session-initialization.ts';
 import { CatalogService } from '../../../src/catalog/catalog.ts';
 import { OrderingService } from '../../../src/ordering/ordering.ts';
-import type { GuestSessionsRepository } from '../../../src/guest-sessions/guest-sessions.ts';
+import { AssistanceService } from '../../../src/assistance/assistance.ts';
+import { WaiterTaskService } from '../../../src/waiter-tasks/waiter-tasks.ts';
+import { FloorService } from '../../../src/floor/floor.ts';
+import { createStaffCredentialAuthenticator } from '../../../src/shared-kernel/staff-credentials.ts';
+import { createStaffSessionService } from '../../../src/shared-kernel/staff-sessions.ts';
+import { createStaffAuthenticationService } from '../../../src/shared-kernel/staff-authentication.ts';
+import { createStaffContextResolver } from '../../../src/shared-kernel/identity-context-resolver.ts';
+import { HashWasmArgon2idPasswordVerifier } from '../../../src/infrastructure/argon2id-password-verifier.ts';
 import type { ApiEnvironment } from '../config/environment.ts';
 
 export interface ApiDependencies {
   readonly database: Database;
-  readonly guestSessions: GuestSessionsRepository;
+  readonly guestSessions: PostgresGuestSessionsRepository;
   readonly guestSessionInitialization: GuestSessionInitializationService;
   readonly catalog: CatalogService;
   readonly ordering: OrderingService;
+  readonly staffAuthentication: ReturnType<typeof createStaffAuthenticationService>;
+  readonly staffContextResolver: ReturnType<typeof createStaffContextResolver>;
+  readonly assistance: AssistanceService;
+  readonly waiterTasks: WaiterTaskService;
+  readonly floor: FloorService;
+  readonly kitchenTickets: PostgresKitchenTicketRepository;
+  readonly kitchenAssignments: PostgresKitchenStationAssignmentRepository;
   close(): Promise<void>;
 }
 
 /** Creates process-owned infrastructure and application dependencies for the API. */
-export function createApiDependencies(environment: ApiEnvironment): ApiDependencies {
+export async function createApiDependencies(environment: ApiEnvironment): Promise<ApiDependencies> {
   const database = createPostgresDatabase({
     connectionString: environment.databaseUrl,
     application_name: 'vyora-api',
   });
-  const guestSessions = new PostgresGuestSessionsRepository(database);
-  const qrCredentials = new PostgresGuestQrCredentialsRepository(database);
-  const catalog = new CatalogService(new PostgresCatalogRepository(database));
-  const ordering = new OrderingService(new PostgresOrderRepository(database), catalog);
-  const guestSessionInitialization = new GuestSessionInitializationService(
-    qrCredentials,
-    guestSessions,
-    environment.guestSessionSigningSecret,
-  );
-
-  let closePromise: Promise<void> | undefined;
-  return Object.freeze({
-    database,
-    guestSessions,
-    guestSessionInitialization,
-    catalog,
-    ordering,
-    async close(): Promise<void> {
-      if (!closePromise) closePromise = database.close();
-      await closePromise;
-    },
-  });
+  try {
+    const guestSessions = new PostgresGuestSessionsRepository(database);
+    const qrCredentials = new PostgresGuestQrCredentialsRepository(database);
+    const catalog = new CatalogService(new PostgresCatalogRepository(database));
+    const floorRepository = new PostgresFloorRepository(database);
+    const floor = new FloorService(floorRepository);
+    const ordering = new OrderingService(
+      new PostgresOrderRepository(database), catalog, () => new Date(),
+      (context, serviceUnitId, transaction) => floor.canAccessServiceUnitInTransaction(context, serviceUnitId, transaction),
+    );
+    const assistance = new AssistanceService(
+      new PostgresAssistanceRepository(database),
+      (context, serviceUnitId) => floor.canAccessServiceUnit(context, serviceUnitId),
+    );
+    const waiterTasks = new WaiterTaskService(
+      new PostgresWaiterTaskRepository(database),
+      (context, serviceUnitId) => floor.canAccessServiceUnit(context, serviceUnitId),
+    );
+    const credentialRepository = new PostgresStaffCredentialRepository(database);
+    const sessionRepository = new PostgresStaffSessionRepository(database);
+    const passwordVerifier = new HashWasmArgon2idPasswordVerifier();
+    const dummyPasswordHash = String(await argon2id({
+      password: randomBytes(32).toString('hex'),
+      salt: randomBytes(16),
+      parallelism: 1,
+      iterations: 2,
+      memorySize: 19_456,
+      hashLength: 32,
+      outputType: 'encoded',
+    }));
+    const credentialAuthenticator = createStaffCredentialAuthenticator({
+      repository: credentialRepository,
+      passwords: passwordVerifier,
+      dummyPasswordHash,
+    });
+    const sessions = createStaffSessionService({
+      repository: sessionRepository,
+      policy: { idleTimeoutMs: 30 * 60 * 1000, absoluteTimeoutMs: 12 * 60 * 60 * 1000 },
+    });
+    const staffAuthentication = createStaffAuthenticationService({
+      credentials: credentialAuthenticator,
+      sessions,
+    });
+    const staffContextRepository = new PostgresStaffContextRepository(database);
+    const staffContextResolver = createStaffContextResolver({
+      credentials: staffAuthentication,
+      bindings: staffContextRepository,
+      shifts: staffContextRepository,
+      policies: {
+        async verifyDevice() { return 'NOT_REQUIRED'; },
+        async verifyNetwork() { return 'NOT_REQUIRED'; },
+      },
+    });
+    const guestSessionInitialization = new GuestSessionInitializationService(
+      qrCredentials,
+      guestSessions,
+      environment.guestSessionSigningSecret,
+    );
+    let closePromise: Promise<void> | undefined;
+    return Object.freeze({
+      database, guestSessions, guestSessionInitialization, catalog, ordering,
+      staffAuthentication, staffContextResolver, assistance, waiterTasks, floor,
+      kitchenTickets: new PostgresKitchenTicketRepository(),
+      kitchenAssignments: new PostgresKitchenStationAssignmentRepository(database),
+      async close(): Promise<void> {
+        if (!closePromise) closePromise = database.close();
+        await closePromise;
+      },
+    });
+  } catch (error) {
+    await database.close();
+    throw error;
+  }
 }

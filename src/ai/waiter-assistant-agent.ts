@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { AgentInvocation, AiAgentAdapter } from './adapter.ts';
-import type { AiAgentResult } from './contracts.ts';
+import type { AiProposal } from './contracts.ts';
 
 export const waiterAssistantInputSchema = z.object({
   assignedServiceUnitIds: z.array(z.string().trim().min(1).max(128)).min(1).max(500),
@@ -44,7 +44,7 @@ export const waiterAssistantInputSchema = z.object({
 
 export type WaiterAssistantInput = z.infer<typeof waiterAssistantInputSchema>;
 
-export function suggestWaiterAction(value: unknown): AiAgentResult['proposal'] | null {
+export function suggestWaiterAction(value: unknown): AiProposal | null {
   const input = waiterAssistantInputSchema.parse(value);
   const tasks = input.tasks
     .filter((task) => task.status === 'OPEN')

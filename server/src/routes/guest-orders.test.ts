@@ -88,6 +88,7 @@ const environment = {
   nodeEnv: 'test' as const,
   logLevel: 'silent' as const,
   guestSessionSigningSecret: secret,
+  staffWebOrigins: ['http://localhost:3000'],
 };
 
 test('guest menu route rejects requests without a session token', async () => {

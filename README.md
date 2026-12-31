@@ -58,3 +58,13 @@ npm run api:typecheck
 ```
 
 PostgreSQL integration tests require `TEST_DATABASE_URL` pointing to a disposable loopback database whose name clearly contains `test`. Do not point integration cleanup tests at production or a shared database.
+
+## Staff Google and Apple sign-in (optional provider setup)
+
+The API supports Google and Apple authorization-code sign-in for an existing staff account whose provider subject has already been explicitly linked. Provider email is metadata only: it is never used to discover or automatically link a staff account. OAuth sign-in does not create tenants, staff accounts, outlet memberships or roles.
+
+Configure the API process with a dedicated `OAUTH_STATE_SECRET` (at least 32 bytes) and the complete provider settings documented in `.env.example`. Google uses the exact callback `/api/v1/staff/oauth/google/callback` and S256 PKCE. Apple uses the exact HTTPS callback `/api/v1/staff/oauth/apple/callback` with its required `form_post` response mode. Apple callback domains must be registered and verified with Apple.
+
+Start a sign-in redirect at `GET /api/v1/staff/oauth/google/start` or `GET /api/v1/staff/oauth/apple/start`. An already authenticated staff member can start explicit identity linking with `?intent=link`. The callback creates a standard Vyora staff session only when the verified provider subject is already linked; otherwise it redirects with a `not-linked` result. The login UI buttons are a separate frontend batch and are not activated by these API routes alone.
+
+Provider credentials are optional in local development. When not configured, the corresponding start endpoint returns HTTP 503. Never commit provider secrets or private keys.

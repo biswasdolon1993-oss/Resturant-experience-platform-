@@ -73,7 +73,14 @@ export class OutboxRelay {
         const completed = await this.outbox.markDelivered({
           eventId: event.eventId,
           claimToken: event.claimToken,
-          deliveredAt: new Date(),
+          // Keep delivery time at or after the database claim timestamp. This
+          // matters when clocks differ or a caller supplies a deterministic
+          // future claim time; the outbox timestamp constraint remains intact.
+          deliveredAt: new Date(Math.max(
+            Date.now(),
+            event.createdAt.getTime(),
+            event.lastAttemptAt?.getTime() ?? 0,
+          )),
         });
         if (completed) delivered += 1;
         else leaseLost += 1;

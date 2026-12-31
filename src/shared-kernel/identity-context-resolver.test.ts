@@ -3,12 +3,12 @@ import test from 'node:test';
 import { ApplicationError } from './errors.ts';
 import { createStaffContextResolver } from './identity-context-resolver.ts';
 
-function setup(shift: { shiftId: string } | null = { shiftId: 'shift-1' }, outletId = 'o1') {
+function setup(shift: { shiftId: string } | null = { shiftId: 'shift-1' }, outletId = 'o1', deviceStatus: 'VERIFIED' | 'NOT_REQUIRED' | 'UNVERIFIED' | 'UNAVAILABLE' = 'VERIFIED', networkStatus: 'VERIFIED' | 'NOT_REQUIRED' | 'UNVERIFIED' | 'UNAVAILABLE' = 'NOT_REQUIRED') {
   const resolver = createStaffContextResolver({
     credentials: { verify: async (credential) => credential === 'valid' ? { accountId: 'a1', sessionId: 's1' } : null },
     bindings: { findActiveBinding: async () => ({ tenantId: 't1', outletId, role: 'manager', authorizationVersion: 2 }) },
     shifts: { findActiveShift: async () => shift },
-    policies: { verifyDevice: async () => 'VERIFIED', verifyNetwork: async () => 'NOT_REQUIRED' },
+    policies: { verifyDevice: async () => deviceStatus, verifyNetwork: async () => networkStatus },
     now: () => 1_800_000_000_000,
   });
   return resolver;
@@ -84,5 +84,30 @@ test('rejects a binding that does not match the explicitly selected outlet', asy
   const resolver = setup({ shiftId: 'shift-1' }, 'different-outlet');
   const scope = resolver.beginRequestScope();
   await assert.rejects(() => resolver.resolve({ credential: 'valid', outletSelector: 'o1' }, scope), (e: unknown) =>
+    e instanceof ApplicationError && e.code === 'FORBIDDEN');
+});
+
+test('fails closed when required device verification is unavailable', async () => {
+  const resolver = setup({ shiftId: 'shift-1' }, 'o1', 'UNAVAILABLE');
+  const scope = resolver.beginRequestScope();
+  await assert.rejects(() => resolver.resolve({ ...input, outletSelector: 'o1' }, scope), (e: unknown) =>
+    e instanceof ApplicationError && e.code === 'FORBIDDEN');
+});
+
+test('fails closed when required network verification is unavailable', async () => {
+  const resolver = setup({ shiftId: 'shift-1' }, 'o1', 'VERIFIED', 'UNAVAILABLE');
+  const scope = resolver.beginRequestScope();
+  await assert.rejects(() => resolver.resolve({ ...input, outletSelector: 'o1' }, scope), (e: unknown) =>
+    e instanceof ApplicationError && e.code === 'FORBIDDEN');
+});
+
+test('fails closed when device or network evidence is explicitly unverified', async () => {
+  const deviceResolver = setup({ shiftId: 'shift-1' }, 'o1', 'UNVERIFIED');
+  const deviceScope = deviceResolver.beginRequestScope();
+  await assert.rejects(() => deviceResolver.resolve({ ...input, outletSelector: 'o1' }, deviceScope), (e: unknown) =>
+    e instanceof ApplicationError && e.code === 'FORBIDDEN');
+  const networkResolver = setup({ shiftId: 'shift-1' }, 'o1', 'VERIFIED', 'UNVERIFIED');
+  const networkScope = networkResolver.beginRequestScope();
+  await assert.rejects(() => networkResolver.resolve({ ...input, outletSelector: 'o1' }, networkScope), (e: unknown) =>
     e instanceof ApplicationError && e.code === 'FORBIDDEN');
 });

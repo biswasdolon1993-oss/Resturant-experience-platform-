@@ -77,8 +77,8 @@ test('shared rate limiter blocks over-limit API requests and returns Retry-After
   const deps = dependencies();
   const app = await buildApiApp({ environment, dependencies: { ...deps.value, rateLimiter } });
   try {
-    const first = await app.inject({ method: 'POST', url: '/api/v1/ai/order/suggest', payload: {} });
-    const second = await app.inject({ method: 'POST', url: '/api/v1/ai/order/suggest', payload: {} });
+    const first = await app.inject({ method: 'POST', url: '/api/v1/guest/assistance', payload: {} });
+    const second = await app.inject({ method: 'POST', url: '/api/v1/guest/assistance', payload: {} });
     assert.equal(first.statusCode, 503);
     assert.equal(second.statusCode, 429);
     assert.equal(second.headers['retry-after'], '37');

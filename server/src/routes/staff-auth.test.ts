@@ -16,6 +16,7 @@ function dependencies(overrides:{login?:()=>Promise<unknown>;logout?:()=>Promise
     guestSessionInitialization:{} as ApiDependencies['guestSessionInitialization'],
     catalog:{} as ApiDependencies['catalog'],
     ordering:{} as ApiDependencies['ordering'],
+    outboxRelay:{start(){},async stop(){}} as unknown as ApiDependencies['outboxRelay'],
     staffAuthentication:{
       async login(){return overrides.login?overrides.login():{
         sessionId:'session-1',token,idleExpiresAt:Date.now()+600_000,absoluteExpiresAt:Date.now()+3_600_000,

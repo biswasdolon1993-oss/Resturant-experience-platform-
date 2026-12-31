@@ -134,7 +134,7 @@ test('verified Google callback creates a normal staff session and sets its secur
     const start=await app.inject({method:'GET',url:'/api/v1/staff/oauth/google/start'});
     const state=new URL(start.headers.location as string).searchParams.get('state');
     const stateCookie=String(start.headers['set-cookie']).match(/__Host-vyora_oauth_state=([^;]+)/)?.[1];
-    assert.ok(state&&stateCookie);
+    if(!state||!stateCookie)throw new Error('OAuth start response omitted state.');
     const callback=await app.inject({
       method:'GET',url:'/api/v1/staff/oauth/google/callback?state='+state+'&code=one-time-code',
       headers:{cookie:'__Host-vyora_oauth_state='+stateCookie},

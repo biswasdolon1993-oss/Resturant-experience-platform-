@@ -47,3 +47,16 @@ test('OAuth transaction rejects a tampered PKCE challenge', () => {
   const tampered = sealOAuthTransaction({ ...transaction, codeChallenge: createOAuthTransaction(now).codeChallenge }, secret);
   assert.equal(openOAuthTransaction(tampered, transaction.state, secret, now), null);
 });
+
+test('OAuth transaction cryptographically binds provider and authenticated account-link intent', () => {
+  const accountId = '550e8400-e29b-41d4-a716-446655440000';
+  const transaction = createOAuthTransaction(now, accountId, 'APPLE');
+  const sealed = sealOAuthTransaction(transaction, secret);
+  assert.deepEqual(openOAuthTransaction(sealed, transaction.state, secret, now), {
+    nonce: transaction.nonce,
+    codeVerifier: transaction.codeVerifier,
+    linkAccountId: accountId,
+    provider: 'APPLE',
+  });
+  assert.equal(openOAuthTransaction(sealed, transaction.state, secret, now)?.provider, 'APPLE');
+});

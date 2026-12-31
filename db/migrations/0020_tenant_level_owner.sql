@@ -81,7 +81,7 @@ DO UPDATE SET
   updated_at = now();
 
 CREATE OR REPLACE FUNCTION enforce_tenant_owner_membership()
-RETURNS TRIGGER AS $
+RETURNS TRIGGER AS $function$
 DECLARE
   old_owner_account UUID;
   new_owner_account UUID;
@@ -131,7 +131,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$ LANGUAGE plpgsql;
+$function$ LANGUAGE plpgsql;
 
 CREATE TRIGGER staff_outlet_memberships_tenant_owner_guard
   BEFORE INSERT OR UPDATE OR DELETE ON staff_outlet_memberships

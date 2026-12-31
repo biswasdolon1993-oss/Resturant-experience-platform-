@@ -10,6 +10,8 @@ import { PostgresStaffCredentialRepository } from '../../../src/infrastructure/p
 import { PostgresStaffSessionRepository } from '../../../src/infrastructure/postgres/staff-session-repository.ts';
 import { PostgresStaffAuthIdentityRepository } from '../../../src/infrastructure/postgres/staff-auth-identity-repository.ts';
 import { NativeJwksOAuthProviderVerifier } from '../auth/oauth-provider-verifier.ts';
+import { NativeOAuthAuthorizationCodeExchanger } from '../auth/oauth-code-exchanger.ts';
+import type { OAuthAuthorizationCodeExchanger } from '../auth/oauth-code-exchanger.ts';
 import type { OAuthProviderVerifier } from '../auth/oauth-provider-verifier.ts';
 import { createStaffOAuthAuthentication } from '../../../src/shared-kernel/staff-oauth-authentication.ts';
 import { PostgresStaffContextRepository } from '../../../src/infrastructure/postgres/staff-context-repository.ts';
@@ -57,6 +59,7 @@ export interface ApiDependencies {
   readonly staffOAuthAuthentication?: ReturnType<typeof createStaffOAuthAuthentication>;
   readonly staffOAuthIdentities?: PostgresStaffAuthIdentityRepository;
   readonly oauthProviderVerifier?: OAuthProviderVerifier;
+  readonly oauthCodeExchanger?: OAuthAuthorizationCodeExchanger;
   readonly staffContextResolver?: ReturnType<typeof createStaffContextResolver>;
   readonly assistance?: AssistanceService;
   readonly waiterTasks?: WaiterTaskService;
@@ -155,6 +158,7 @@ export async function createApiDependencies(environment: ApiEnvironment): Promis
       sessions,
     });
     const oauthProviderVerifier = new NativeJwksOAuthProviderVerifier();
+    const oauthCodeExchanger = new NativeOAuthAuthorizationCodeExchanger();
     const staffContextRepository = new PostgresStaffContextRepository(database);
     const deviceVerificationMode = environment.deviceVerificationMode ?? (environment.nodeEnv === 'production' ? 'required' : 'disabled');
     const networkVerificationMode = environment.networkVerificationMode ?? (environment.nodeEnv === 'production' ? 'required' : 'disabled');
@@ -179,7 +183,7 @@ export async function createApiDependencies(environment: ApiEnvironment): Promis
     let closePromise: Promise<void> | undefined;
     return Object.freeze({
       database, guestSessions, guestSessionInitialization, catalog, ordering,
-      staffAuthentication, staffOAuthAuthentication, staffOAuthIdentities, oauthProviderVerifier, staffContextResolver, assistance, waiterTasks, floor, floorMap, managerDashboard, centralAiManager, rateLimiter,
+      staffAuthentication, staffOAuthAuthentication, staffOAuthIdentities, oauthProviderVerifier, oauthCodeExchanger, staffContextResolver, assistance, waiterTasks, floor, floorMap, managerDashboard, centralAiManager, rateLimiter,
       kitchenTickets: new PostgresKitchenTicketRepository(),
       kitchenAssignments: new PostgresKitchenStationAssignmentRepository(database),
       outboxRelay,

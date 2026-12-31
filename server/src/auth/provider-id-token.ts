@@ -30,9 +30,10 @@ function decodePart(value: string): Record<string, unknown> {
   return parsed as Record<string, unknown>;
 }
 
-function audienceMatches(aud: unknown, clientId: string): boolean {
-  return typeof aud === 'string' ? aud === clientId :
-    Array.isArray(aud) && aud.length > 0 && aud.every(value => typeof value === 'string') && aud.includes(clientId);
+function audienceMatches(aud: unknown, azp: unknown, clientId: string): boolean {
+  if (typeof aud === 'string') return aud === clientId;
+  if (!Array.isArray(aud) || aud.length === 0 || !aud.every(value => typeof value === 'string') || !aud.includes(clientId)) return false;
+  return aud.length === 1 ? true : azp === clientId;
 }
 
 async function getKeys(provider: IdentityProvider, fetcher: FetchLike, now: number): Promise<readonly JsonWebKey[]> {
@@ -86,7 +87,7 @@ export async function verifyProviderIdToken(input: {
   if (!validSignature) throw new Error('Provider identity token signature is invalid.');
 
   const nowSeconds = Math.floor(nowMs / 1000);
-  if (claims.iss !== config.issuer || !audienceMatches(claims.aud, input.clientId) ||
+  if (claims.iss !== config.issuer || !audienceMatches(claims.aud, claims.azp, input.clientId) ||
       typeof claims.sub !== 'string' || claims.sub.length < 1 || claims.sub.length > 255 ||
       claims.nonce !== input.expectedNonce ||
       !Number.isSafeInteger(claims.exp) || (claims.exp as number) <= nowSeconds ||

@@ -86,7 +86,7 @@ export function openOAuthTransaction(
         (raw.expiresAt as number) > now + MAX_AGE_MS + 30_000) return null;
     const calculated = createHash('sha256').update(raw.codeVerifier, 'ascii').digest('base64url');
     if (calculated !== raw.codeChallenge) return null;
-    if (raw.linkAccountId !== undefined && (typeof raw.linkAccountId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i.test(raw.linkAccountId))) return null;
+    if (raw.linkAccountId !== undefined && (typeof raw.linkAccountId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(raw.linkAccountId))) return null;
     if (raw.provider !== undefined && raw.provider !== 'GOOGLE' && raw.provider !== 'APPLE') return null;
     return Object.freeze({ nonce: raw.nonce, codeVerifier: raw.codeVerifier, ...(typeof raw.linkAccountId === 'string' ? { linkAccountId: raw.linkAccountId } : {}), ...(raw.provider === 'GOOGLE' || raw.provider === 'APPLE' ? { provider: raw.provider } : {}) });
   } catch {

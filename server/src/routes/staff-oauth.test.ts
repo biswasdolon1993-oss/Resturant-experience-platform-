@@ -115,3 +115,72 @@ test('authenticated account-link start binds the existing account into signed st
     assert.equal(transaction?.provider,'APPLE');
   }finally{await app.close();}
 });
+
+test('verified Google callback creates a normal staff session and sets its secure cookie',async()=>{
+  let exchangedVerifier:string|undefined;
+  let loggedIn:{provider:string;subject:string}|undefined;
+  const deps=dependencies({
+    oauthCodeExchanger:{async exchange(input:{codeVerifier?:string}){exchangedVerifier=input.codeVerifier;return {idToken:'offline-id-token'};}},
+    oauthProviderVerifier:{async verify(input:{provider:'GOOGLE'|'APPLE'}){return {
+      provider:input.provider,subject:'google-stable-subject',email:'staff@example.test',emailVerified:true,
+    };}},
+    staffOAuthAuthentication:{async login(provider:string,subject:string){
+      loggedIn={provider,subject};
+      return {accountId:'account-1',sessionId:'session-1',token:'S'.repeat(43),idleExpiresAt:1_900_000_100_000,absoluteExpiresAt:1_900_000_200_000};
+    }},
+  });
+  const app=await buildApiApp({environment,dependencies:deps});
+  try{
+    const start=await app.inject({method:'GET',url:'/api/v1/staff/oauth/google/start'});
+    const state=new URL(start.headers.location as string).searchParams.get('state');
+    const stateCookie=String(start.headers['set-cookie']).match(/__Host-vyora_oauth_state=([^;]+)/)?.[1];
+    assert.ok(state&&stateCookie);
+    const callback=await app.inject({
+      method:'GET',url:'/api/v1/staff/oauth/google/callback?state='+state+'&code=one-time-code',
+      headers:{cookie:'__Host-vyora_oauth_state='+stateCookie},
+    });
+    assert.equal(callback.statusCode,302);
+    assert.match(String(callback.headers.location),/oauth=success/);
+    assert.equal(exchangedVerifier?.length,43);
+    assert.deepEqual(loggedIn,{provider:'GOOGLE',subject:'google-stable-subject'});
+    assert.match(String(callback.headers['set-cookie']),/__Host-staff_session=S{43}/);
+    assert.match(String(callback.headers['set-cookie']),/Max-Age=0/);
+  }finally{await app.close();}
+});
+
+test('verified Apple callback links only the account authenticated at OAuth start',async()=>{
+  const accountId='550e8400-e29b-41d4-a716-446655440000';
+  let linked:Record<string,unknown>|undefined;
+  const deps=dependencies({
+    staffAuthentication:{async verify(){return {accountId,sessionId:'session-1'};}},
+    oauthCodeExchanger:{async exchange(input:{provider?:string;codeVerifier?:string}) {
+      assert.equal(input.codeVerifier,undefined);
+      return {idToken:'offline-apple-id-token'};
+    }},
+    oauthProviderVerifier:{async verify(input:{provider:'GOOGLE'|'APPLE'}){return {
+      provider:input.provider,subject:'apple-stable-subject',email:'relay@privaterelay.appleid.com',emailVerified:true,
+    };}},
+    staffOAuthIdentities:{async linkToAuthenticatedAccount(input:Record<string,unknown>){linked=input;}},
+  });
+  const app=await buildApiApp({environment,dependencies:deps});
+  try{
+    const start=await app.inject({
+      method:'GET',url:'/api/v1/staff/oauth/apple/start?intent=link',
+      headers:{cookie:'__Host-staff_session='+'A'.repeat(43)},
+    });
+    const state=new URL(start.headers.location as string).searchParams.get('state');
+    const stateCookie=String(start.headers['set-cookie']).match(/__Host-vyora_oauth_state=([^;]+)/)?.[1];
+    assert.ok(state&&stateCookie);
+    const callback=await app.inject({
+      method:'POST',url:'/api/v1/staff/oauth/apple/callback',
+      headers:{'content-type':'application/x-www-form-urlencoded',cookie:'__Host-vyora_oauth_state='+stateCookie},
+      payload:new URLSearchParams({state,code:'apple-one-time-code'}).toString(),
+    });
+    assert.equal(callback.statusCode,302);
+    assert.match(String(callback.headers.location),/oauth=linked/);
+    assert.equal(linked?.accountId,accountId);
+    assert.equal(linked?.provider,'APPLE');
+    assert.equal(linked?.subject,'apple-stable-subject');
+    assert.doesNotMatch(String(callback.headers['set-cookie']),/__Host-staff_session=/);
+  }finally{await app.close();}
+});

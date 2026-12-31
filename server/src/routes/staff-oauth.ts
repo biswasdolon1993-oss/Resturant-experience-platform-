@@ -5,7 +5,6 @@ import { createOAuthTransaction, openOAuthTransaction, sealOAuthTransaction } fr
 import { buildProviderAuthorizationUrl } from '../auth/provider-authorization-url.ts';
 import { exchangeProviderAuthorizationCode } from '../auth/provider-token-exchange.ts';
 import { NativeJwksOAuthProviderVerifier } from '../auth/oauth-provider-verifier.ts';
-import type { IdentityProvider } from '../auth/provider-id-token.ts';
 
 const STATE_COOKIE='__Host-vyora_oauth_state';
 const SESSION_COOKIE='__Host-staff_session';

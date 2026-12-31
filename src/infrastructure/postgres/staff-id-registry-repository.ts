@@ -108,10 +108,12 @@ export class PostgresStaffIdRegistryRepository implements StaffIdRegistryReposit
     return this.database.transaction(async (transaction: SqlExecutor) => {
       const invitation = await transaction.query<Pick<RegistryRow,
         'registry_id' | 'tenant_id' | 'outlet_id' | 'invitation_kind' | 'status' | 'expires_at'>>(
-        `SELECT registry_id, tenant_id, outlet_id, invitation_kind, status, expires_at
-         FROM staff_id_registry
-         WHERE registry_id=$1 AND tenant_id=$2 AND outlet_id=$3
-         FOR UPDATE`,
+        `SELECT r.registry_id, r.tenant_id, r.outlet_id, r.invitation_kind, r.status, r.expires_at
+         FROM staff_id_registry r
+         INNER JOIN tenants t ON t.tenant_id=r.tenant_id AND t.status='ACTIVE'
+         INNER JOIN outlets o ON o.tenant_id=r.tenant_id AND o.outlet_id=r.outlet_id AND o.status='ACTIVE'
+         WHERE r.registry_id=$1 AND r.tenant_id=$2 AND r.outlet_id=$3
+         FOR UPDATE OF r`,
         [input.registryId, input.tenantId, input.outletId],
       );
       const row = invitation.rows[0];

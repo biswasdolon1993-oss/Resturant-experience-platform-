@@ -5,10 +5,10 @@ import { buildApiApp } from './app.ts';
 import { ApplicationError } from '../../src/shared-kernel/errors.ts';
 import { SharedRateLimiter } from '../../src/security/rate-limits.ts';
 
-function dependencies(): { value: ApiDependencies; closed: () => boolean } {
+function dependencies(databaseQuery: () => Promise<unknown> = async () => ({})): { value: ApiDependencies; closed: () => boolean } {
   let isClosed = false;
   const value = {
-    database: {} as ApiDependencies['database'],
+    database: { query: databaseQuery } as unknown as ApiDependencies['database'],
     guestSessions: {} as ApiDependencies['guestSessions'],
     guestSessionInitialization: {} as ApiDependencies['guestSessionInitialization'],
     catalog: {} as ApiDependencies['catalog'],
@@ -31,6 +31,31 @@ test('health endpoint reports liveness without exposing infrastructure details',
     await app.close();
   }
   assert.equal(deps.closed(), true);
+});
+
+test('readiness reports ready when the database responds', async () => {
+  const deps = dependencies();
+  const app = await buildApiApp({ environment, dependencies: deps.value });
+  try {
+    const response = await app.inject({ method: 'GET', url: '/health/ready' });
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(response.json(), { status: 'ready' });
+  } finally {
+    await app.close();
+  }
+});
+
+test('readiness fails closed when the database is unavailable', async () => {
+  const deps = dependencies(async () => { throw new Error('database unavailable'); });
+  const app = await buildApiApp({ environment, dependencies: deps.value });
+  try {
+    const response = await app.inject({ method: 'GET', url: '/health/ready' });
+    assert.equal(response.statusCode, 503);
+    assert.deepEqual(response.json(), { status: 'not_ready' });
+    assert.equal(response.body.includes('database unavailable'), false);
+  } finally {
+    await app.close();
+  }
 });
 
 test('application errors are projected to safe HTTP responses', async () => {

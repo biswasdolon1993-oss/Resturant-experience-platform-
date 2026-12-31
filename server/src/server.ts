@@ -16,7 +16,7 @@ async function shutdown(signal: string): Promise<void> {
     await app.close();
     process.exitCode = 0;
   } catch (error) {
-    app.log.error({ err: error }, 'API shutdown failed');
+    app.log.error({ errorType: error instanceof Error ? error.name : 'UnknownError' }, 'API shutdown failed');
     process.exitCode = 1;
   }
 }
@@ -27,11 +27,11 @@ process.once('SIGTERM', () => { void shutdown('SIGTERM'); });
 try {
   await app.listen({ host: environment.host, port: environment.port });
 } catch (error) {
-  app.log.error({ err: error }, 'API startup failed');
+  app.log.error({ errorType: error instanceof Error ? error.name : 'UnknownError' }, 'API startup failed');
   try {
     await app.close();
   } catch (closeError) {
-    app.log.error({ err: closeError }, 'API cleanup after startup failure failed');
+    app.log.error({ errorType: closeError instanceof Error ? closeError.name : 'UnknownError' }, 'API cleanup after startup failure failed');
   }
   process.exitCode = 1;
 }

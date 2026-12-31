@@ -5,6 +5,7 @@ import { loadApiEnvironment } from './environment.ts';
 const base = {
   DATABASE_URL: 'postgresql://user:password@localhost/restaurant_test',
   GUEST_SESSION_SIGNING_SECRET: 'test-secret-material-with-at-least-32-bytes',
+  STAFF_ID_HMAC_SECRET: 'test-staff-id-hmac-secret-material-at-least-32-bytes',
 };
 
 test('development defaults device and network verification to explicitly disabled', () => {
@@ -98,4 +99,18 @@ test('Apple OAuth requires HTTPS callback and complete server credentials', () =
     APPLE_REDIRECT_URI: 'https://api.example.test/api/v1/staff/oauth/apple/callback',
   });
   assert.equal(environment.appleOAuth?.clientId, 'apple-services-id');
+});
+
+
+test('Staff ID registry requires a dedicated HMAC key of at least 32 bytes', () => {
+  assert.throws(() => loadApiEnvironment({
+    DATABASE_URL: base.DATABASE_URL,
+    GUEST_SESSION_SIGNING_SECRET: base.GUEST_SESSION_SIGNING_SECRET,
+  }));
+  assert.throws(() => loadApiEnvironment({
+    ...base,
+    STAFF_ID_HMAC_SECRET: 'too-short',
+  }));
+  const environment = loadApiEnvironment(base);
+  assert.equal(environment.staffIdHmacSecret, base.STAFF_ID_HMAC_SECRET);
 });

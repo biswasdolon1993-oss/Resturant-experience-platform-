@@ -58,6 +58,25 @@ export class PostgresStaffIdRegistryRepository implements StaffIdRegistryReposit
     readonly expiresAt: Date;
   }): Promise<boolean> {
     return this.database.transaction(async (transaction: SqlExecutor) => {
+      if (input.kind === 'OWNER_ACTIVATION') {
+        // Serialize activation issuance against redemption and reject issuing
+        // an initial-owner credential after the tenant has already been claimed.
+        const tenant = await transaction.query(
+          `SELECT tenant_id FROM tenants
+           WHERE tenant_id=$1 AND status='ACTIVE'
+           FOR UPDATE`,
+          [input.tenantId],
+        );
+        if (tenant.rows.length !== 1) return false;
+        const owner = await transaction.query(
+          `SELECT account_id FROM tenant_owners
+           WHERE tenant_id=$1
+           FOR UPDATE`,
+          [input.tenantId],
+        );
+        if (owner.rows.length !== 0) return false;
+      }
+
       const inserted = await transaction.query<Pick<RegistryRow, 'registry_id'>>(
         `INSERT INTO staff_id_registry
           (tenant_id, outlet_id, invitation_kind, identifier_fingerprint,

@@ -1,0 +1,122 @@
+import { ApplicationError } from '../../../src/shared-kernel/errors.ts';
+import { KitchenOrderSubmittedConsumer } from '../../../src/infrastructure/postgres/kitchen-order-submitted-consumer.ts';
+import { OrderingTicketStatusConsumer } from '../../../src/infrastructure/postgres/ordering-ticket-status-consumer.ts';
+import { PostgresOutboxRepository, type OutboxEvent } from '../../../src/infrastructure/postgres/outbox-repository.ts';
+
+const BATCH_SIZE = 10;
+const LEASE_DURATION_MS = 30_000;
+const POLL_INTERVAL_MS = 1_000;
+const MAX_ATTEMPTS = 5;
+
+export interface OutboxRelayRunResult {
+  readonly claimed: number;
+  readonly delivered: number;
+  readonly failed: number;
+  readonly leaseLost: number;
+}
+
+/** Runs the durable outbox in the API process. Claims are leased in PostgreSQL,
+ * and consumer effects remain transactionally idempotent across retries. */
+export class OutboxRelay {
+  private readonly outbox: PostgresOutboxRepository;
+  private readonly kitchen: KitchenOrderSubmittedConsumer;
+  private readonly ordering: OrderingTicketStatusConsumer;
+  private stopping = false;
+  private loopPromise: Promise<void> | undefined;
+
+  constructor(input: {
+    outbox: PostgresOutboxRepository;
+    kitchen: KitchenOrderSubmittedConsumer;
+    ordering: OrderingTicketStatusConsumer;
+  }) {
+    this.outbox = input.outbox;
+    this.kitchen = input.kitchen;
+    this.ordering = input.ordering;
+  }
+
+  start(): void {
+    if (this.loopPromise) return;
+    this.stopping = false;
+    this.loopPromise = this.runLoop();
+  }
+
+  async stop(): Promise<void> {
+    this.stopping = true;
+    await this.loopPromise;
+    this.loopPromise = undefined;
+  }
+
+  async runOnce(now = new Date()): Promise<OutboxRelayRunResult> {
+    const events = await this.outbox.claimDue({
+      limit: BATCH_SIZE,
+      leaseDurationMs: LEASE_DURATION_MS,
+      now,
+    });
+    let delivered = 0;
+    let failed = 0;
+    let leaseLost = 0;
+
+    for (const event of events) {
+      if (!event.claimToken) {
+        failed += 1;
+        continue;
+      }
+      try {
+        await this.dispatch(event);
+        const completed = await this.outbox.markDelivered({
+          eventId: event.eventId,
+          claimToken: event.claimToken,
+          deliveredAt: new Date(),
+        });
+        if (completed) delivered += 1;
+        else leaseLost += 1;
+      } catch (error) {
+        const terminal = error instanceof ApplicationError
+          && error.code === 'UNSUPPORTED_EVENT_TYPE';
+        const retryAt = terminal || event.attemptCount >= MAX_ATTEMPTS
+          ? null
+          : new Date(Date.now() + Math.min(60_000, 1_000 * (2 ** (event.attemptCount - 1))));
+        const recorded = await this.outbox.recordFailure({
+          eventId: event.eventId,
+          claimToken: event.claimToken,
+          failedAt: new Date(),
+          errorCode: terminal ? 'UNSUPPORTED_EVENT_TYPE' : 'CONSUMER_PROCESSING_FAILED',
+          retryAt,
+        });
+        if (recorded) failed += 1;
+        else leaseLost += 1;
+      }
+    }
+
+    return Object.freeze({ claimed: events.length, delivered, failed, leaseLost });
+  }
+
+  private async dispatch(event: OutboxEvent): Promise<void> {
+    let result;
+    if (event.aggregateType === 'ORDER' && event.eventType === 'OrderSubmitted') {
+      result = await this.kitchen.process(event);
+    } else if (event.aggregateType === 'KITCHEN_TICKET' && event.eventType === 'TicketStatusChanged') {
+      result = await this.ordering.process(event);
+    } else {
+      throw new ApplicationError('UNSUPPORTED_EVENT_TYPE', 'No outbox consumer is registered for this event.');
+    }
+    if (result.status === 'SEQUENCE_MISMATCH') {
+      throw new ApplicationError('CONFLICT_STATE', 'Consumer aggregate sequence is not ready.');
+    }
+  }
+
+  private async runLoop(): Promise<void> {
+    while (!this.stopping) {
+      try {
+        const result = await this.runOnce();
+        if (result.claimed === 0 && !this.stopping) {
+          await new Promise<void>((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+        }
+      } catch {
+        if (!this.stopping) {
+          await new Promise<void>((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+        }
+      }
+    }
+  }
+}

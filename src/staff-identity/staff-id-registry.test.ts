@@ -80,7 +80,7 @@ test('rejects malformed tenant, outlet, role, name and expiry inputs', async () 
     expiresAt: new Date('2027-01-30T00:00:00.000Z'),
   }));
   await assert.rejects(() => service.issueStaffInvitation({
-    tenantId, outletId, firstName: 'Rohan', permittedRole: 'owner' as 'waiter',
+    tenantId, outletId, firstName: 'Rohan', permittedRole: 'owner' as unknown as 'waiter',
     expiresAt: new Date('2027-01-30T00:00:00.000Z'),
   }));
   await assert.rejects(() => service.issueStaffInvitation({

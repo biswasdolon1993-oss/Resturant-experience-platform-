@@ -55,3 +55,47 @@ test('production rejects a missing dedicated rate-limit identity secret', () => 
     STAFF_WEB_ORIGINS: 'https://app.example.test',
   }));
 });
+
+test('OAuth provider configuration is optional until credentials are supplied', () => {
+  const environment = loadApiEnvironment({ ...base });
+  assert.equal(environment.oauthStateSecret, undefined);
+  assert.equal(environment.googleOAuth, undefined);
+  assert.equal(environment.appleOAuth, undefined);
+});
+
+test('Google OAuth requires its complete fixed callback configuration and dedicated state secret', () => {
+  assert.throws(() => loadApiEnvironment({
+    ...base,
+    GOOGLE_OAUTH_CLIENT_ID: 'google-client-id',
+  }));
+  const environment = loadApiEnvironment({
+    ...base,
+    OAUTH_STATE_SECRET: 'oauth-state-secret-material-at-least-32-bytes',
+    GOOGLE_OAUTH_CLIENT_ID: 'google-client-id',
+    GOOGLE_OAUTH_CLIENT_SECRET: 'google-client-secret',
+    GOOGLE_OAUTH_REDIRECT_URI: 'http://localhost:4000/api/v1/staff/oauth/google/callback',
+  });
+  assert.equal(environment.googleOAuth?.clientId, 'google-client-id');
+});
+
+test('Apple OAuth requires HTTPS callback and complete server credentials', () => {
+  assert.throws(() => loadApiEnvironment({
+    ...base,
+    OAUTH_STATE_SECRET: 'oauth-state-secret-material-at-least-32-bytes',
+    APPLE_SERVICES_ID: 'apple-services-id',
+    APPLE_TEAM_ID: 'team-id',
+    APPLE_KEY_ID: 'key-id',
+    APPLE_PRIVATE_KEY: 'private-key',
+    APPLE_REDIRECT_URI: 'http://localhost:4000/api/v1/staff/oauth/apple/callback',
+  }));
+  const environment = loadApiEnvironment({
+    ...base,
+    OAUTH_STATE_SECRET: 'oauth-state-secret-material-at-least-32-bytes',
+    APPLE_SERVICES_ID: 'apple-services-id',
+    APPLE_TEAM_ID: 'team-id',
+    APPLE_KEY_ID: 'key-id',
+    APPLE_PRIVATE_KEY: 'private-key',
+    APPLE_REDIRECT_URI: 'https://api.example.test/api/v1/staff/oauth/apple/callback',
+  });
+  assert.equal(environment.appleOAuth?.clientId, 'apple-services-id');
+});

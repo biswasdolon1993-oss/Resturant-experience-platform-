@@ -71,7 +71,7 @@ function deps(overrides: Record<string, unknown> = {}): ApiDependencies {
 }
 function authHeaders() {
   return {
-    origin, cookie: '__Host-staff_session=' + 'S'.repeat(43),
+    origin, 'x-outlet-id': context.outletId, cookie: '__Host-staff_session=' + 'S'.repeat(43),
   };
 }
 function csrfHeaders() {

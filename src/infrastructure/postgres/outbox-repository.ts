@@ -207,9 +207,16 @@ export class PostgresOutboxRepository {
     readonly limit: number;
     readonly leaseDurationMs: number;
     readonly now: Date;
+    readonly tenantId?: string;
+    readonly outletId?: string;
   }): Promise<readonly OutboxEvent[]> {
     const limit = positiveInteger(input.limit, 'Claim limit');
     const leaseDurationMs = positiveInteger(input.leaseDurationMs, 'Lease duration');
+    if ((input.tenantId === undefined) !== (input.outletId === undefined)) {
+      throw new ApplicationError('VALIDATION_FAILED', 'Tenant and outlet claim scope must be provided together.');
+    }
+    const tenantId = input.tenantId === undefined ? null : requiredText(input.tenantId, 'Tenant ID', 64);
+    const outletId = input.outletId === undefined ? null : requiredText(input.outletId, 'Outlet ID', 64);
     const now = validateDate(input.now, 'Claim time');
     const leaseExpiresAt = new Date(now.getTime() + leaseDurationMs);
     if (!Number.isFinite(leaseExpiresAt.getTime())) {
@@ -222,6 +229,8 @@ export class PostgresOutboxRepository {
            FROM outbox_events AS event
            WHERE event.status IN ('PENDING', 'PENDING_REDELIVERY')
              AND event.next_attempt_at <= $1
+             AND ($4::uuid IS NULL OR event.tenant_id = $4)
+             AND ($5::uuid IS NULL OR event.outlet_id = $5)
              AND (event.claim_token IS NULL OR event.claim_expires_at <= $1)
              AND NOT EXISTS (
                SELECT 1
@@ -246,7 +255,7 @@ export class PostgresOutboxRepository {
          FROM candidates
          WHERE claimed.event_id = candidates.event_id
          RETURNING ${RETURNING_COLUMNS.split(/,\s*/).map((column) => 'claimed.' + column).join(', ')}`,
-        [now.toISOString(), limit, leaseExpiresAt.toISOString()],
+        [now.toISOString(), limit, leaseExpiresAt.toISOString(), tenantId, outletId],
       );
       return Object.freeze(result.rows.map(mapEvent));
     });

@@ -20,6 +20,7 @@ CREATE TABLE staff_id_registry (
   redeemed_account_id UUID,
   redeemed_at TIMESTAMPTZ,
   revoked_at TIMESTAMPTZ,
+  CONSTRAINT staff_id_registry_registry_scope_unique UNIQUE (registry_id, tenant_id, outlet_id),
   CONSTRAINT staff_id_registry_tenant_fk
     FOREIGN KEY (tenant_id) REFERENCES tenants (tenant_id) ON DELETE RESTRICT,
   CONSTRAINT staff_id_registry_outlet_fk
@@ -58,6 +59,10 @@ CREATE TABLE staff_id_registry (
 CREATE UNIQUE INDEX staff_id_registry_fingerprint_unique_idx
   ON staff_id_registry (tenant_id, fingerprint_key_version, identifier_fingerprint);
 
+CREATE UNIQUE INDEX staff_id_registry_single_owner_activation_idx
+  ON staff_id_registry (tenant_id)
+  WHERE invitation_kind = 'OWNER_ACTIVATION' AND status IN ('ISSUED', 'DISTRIBUTED', 'REDEEMED');
+
 CREATE INDEX staff_id_registry_outlet_status_idx
   ON staff_id_registry (tenant_id, outlet_id, status, issued_at DESC);
 
@@ -79,7 +84,8 @@ CREATE TABLE staff_id_registry_events (
   occurred_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   details JSONB NOT NULL DEFAULT '{}'::jsonb,
   CONSTRAINT staff_id_registry_events_registry_fk
-    FOREIGN KEY (registry_id) REFERENCES staff_id_registry (registry_id) ON DELETE RESTRICT,
+    FOREIGN KEY (registry_id, tenant_id, outlet_id)
+    REFERENCES staff_id_registry (registry_id, tenant_id, outlet_id) ON DELETE RESTRICT,
   CONSTRAINT staff_id_registry_events_tenant_fk
     FOREIGN KEY (tenant_id) REFERENCES tenants (tenant_id) ON DELETE RESTRICT,
   CONSTRAINT staff_id_registry_events_outlet_fk

@@ -132,6 +132,7 @@ test('guest QR-to-order HTTP journey against live PostgreSQL', {
       logLevel: 'silent',
       databaseUrl: connectionString!,
       guestSessionSigningSecret: signingSecret,
+      staffIdHmacSecret: process.env.STAFF_ID_HMAC_SECRET!,
       staffWebOrigins: ['http://localhost:3000'],
     });
     const api = await buildApiApp({
@@ -139,6 +140,7 @@ test('guest QR-to-order HTTP journey against live PostgreSQL', {
         nodeEnv: 'test',
         logLevel: 'silent',
         guestSessionSigningSecret: signingSecret,
+        staffIdHmacSecret: process.env.STAFF_ID_HMAC_SECRET!,
         staffWebOrigins: ['http://localhost:3000'],
       },
       dependencies,

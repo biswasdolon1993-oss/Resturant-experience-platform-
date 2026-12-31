@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import type { ApiDependencies } from '../composition/dependencies.ts';
 import type { ApiEnvironment } from '../config/environment.ts';
+import { ApplicationError } from '../../../src/shared-kernel/errors.ts';
 import { validateRequest } from '../plugins/validation.ts';
 import { validateStaffCsrf, withStaffContext } from '../plugins/staff-context.ts';
 
@@ -103,6 +104,9 @@ export async function registerFloorManagerRoutes(
   app.get('/api/v1/manager/dashboard', async (request, reply) => {
     if (!dependencies.managerDashboard) return reply.code(503).send({ code: 'UNAVAILABLE', message: 'Manager dashboard is unavailable.' });
     return withStaffContext(request, dependencies, async context => {
+      if (!['manager', 'owner'].includes(context.role) || !context.permissions.includes('dashboard:read')) {
+        throw new ApplicationError('FORBIDDEN', 'Manager dashboard access is required.');
+      }
       const value = await dependencies.managerDashboard!.read(context);
       return {
         capturedAt: value.capturedAt.toISOString(), floor: value.floor, orders: value.orders,

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ApiDependencies } from '../composition/dependencies.ts';
 import { buildApiApp } from '../app.ts';
+import { openOAuthTransaction } from '../auth/oauth-transaction.ts';
 
 function dependencies(overrides:Record<string,unknown>={}):ApiDependencies{
   return {
@@ -90,5 +91,27 @@ test('Apple form-post callback parser accepts URL-encoded fields and rejects mis
     assert.equal(response.statusCode,302);
     assert.match(String(response.headers.location),/oauth=failed/);
     assert.match(String(response.headers['set-cookie']),/Max-Age=0/);
+  }finally{await app.close();}
+});
+
+test('authenticated account-link start binds the existing account into signed state',async()=>{
+  const accountId='550e8400-e29b-41d4-a716-446655440000';
+  const deps=dependencies({
+    staffAuthentication:{async verify(){return {accountId,sessionId:'session-1'};}},
+  });
+  const app=await buildApiApp({environment,dependencies:deps});
+  try{
+    const response=await app.inject({
+      method:'GET',url:'/api/v1/staff/oauth/apple/start?intent=link',
+      headers:{cookie:'__Host-staff_session='+'A'.repeat(43)},
+    });
+    assert.equal(response.statusCode,302);
+    const location=new URL(response.headers.location as string);
+    const state=location.searchParams.get('state');
+    const cookie=String(response.headers['set-cookie']).match(/__Host-vyora_oauth_state=([^;]+)/)?.[1];
+    assert.ok(state&&cookie);
+    const transaction=openOAuthTransaction(cookie,state,environment.oauthStateSecret);
+    assert.equal(transaction?.linkAccountId,accountId);
+    assert.equal(transaction?.provider,'APPLE');
   }finally{await app.close();}
 });

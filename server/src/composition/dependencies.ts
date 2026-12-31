@@ -126,16 +126,18 @@ export async function createApiDependencies(environment: ApiEnvironment): Promis
       sessions,
     });
     const staffContextRepository = new PostgresStaffContextRepository(database);
+    const deviceVerificationMode = environment.deviceVerificationMode ?? (environment.nodeEnv === 'production' ? 'required' : 'disabled');
+    const networkVerificationMode = environment.networkVerificationMode ?? (environment.nodeEnv === 'production' ? 'required' : 'disabled');
     const staffContextResolver = createStaffContextResolver({
       credentials: staffAuthentication,
       bindings: staffContextRepository,
       shifts: staffContextRepository,
       policies: {
         async verifyDevice() {
-          return environment.deviceVerificationMode === 'disabled' ? 'NOT_REQUIRED' : 'UNAVAILABLE';
+          return deviceVerificationMode === 'disabled' ? 'NOT_REQUIRED' : 'UNAVAILABLE';
         },
         async verifyNetwork() {
-          return environment.networkVerificationMode === 'disabled' ? 'NOT_REQUIRED' : 'UNAVAILABLE';
+          return networkVerificationMode === 'disabled' ? 'NOT_REQUIRED' : 'UNAVAILABLE';
         },
       },
     });

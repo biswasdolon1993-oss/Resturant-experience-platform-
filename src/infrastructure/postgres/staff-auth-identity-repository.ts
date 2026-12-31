@@ -43,7 +43,6 @@ export class PostgresStaffAuthIdentityRepository {
 
   /** Explicitly links a verified provider subject to an already authenticated account. */
   async linkToAuthenticatedAccount(input: {
-    readonly tenantId: string;
     readonly accountId: string;
     readonly provider: 'GOOGLE' | 'APPLE';
     readonly subject: string;
@@ -51,7 +50,7 @@ export class PostgresStaffAuthIdentityRepository {
     readonly emailVerified: boolean;
     readonly at: Date;
   }): Promise<void> {
-    if (!input.tenantId || !input.accountId || !['GOOGLE', 'APPLE'].includes(input.provider) ||
+    if (!input.accountId || !['GOOGLE', 'APPLE'].includes(input.provider) ||
         typeof input.subject !== 'string' || !input.subject.trim() || input.subject.length > 255 ||
         (input.email !== null && (input.email !== input.email.trim().toLowerCase() || input.email.length > 254)) ||
         !(input.at instanceof Date) || !Number.isFinite(input.at.getTime())) {
@@ -59,18 +58,19 @@ export class PostgresStaffAuthIdentityRepository {
     }
     await this.database.transaction(async transaction => {
       const account = await transaction.query(
-        `SELECT 1 FROM staff_accounts
-         WHERE tenant_id=$1 AND account_id=$2 AND status='ACTIVE'
+        `SELECT tenant_id AS "tenantId" FROM staff_accounts
+         WHERE account_id=$1 AND status='ACTIVE'
          FOR UPDATE`,
-        [input.tenantId, input.accountId],
+        [input.accountId],
       );
-      if (account.rows.length !== 1) throw new Error('Only an active authenticated staff account can be linked.');
+      if (account.rows.length !== 1) throw new Error('Only one active authenticated staff account can be linked.');
+      const tenantId = String((account.rows[0] as {tenantId: string}).tenantId);
       await transaction.query(
         `INSERT INTO staff_auth_identities
           (tenant_id, account_id, provider, provider_subject, provider_email,
            provider_email_verified, linked_at)
          VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-        [input.tenantId, input.accountId, input.provider, input.subject,
+        [tenantId, input.accountId, input.provider, input.subject,
          input.email, input.emailVerified, input.at],
       );
     });

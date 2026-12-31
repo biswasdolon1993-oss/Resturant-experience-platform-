@@ -33,6 +33,8 @@ import { createStaffAuthenticationService } from '../../../src/shared-kernel/sta
 import { createStaffContextResolver } from '../../../src/shared-kernel/identity-context-resolver.ts';
 import { HashWasmArgon2idPasswordVerifier } from '../../../src/infrastructure/argon2id-password-verifier.ts';
 import type { ApiEnvironment } from '../config/environment.ts';
+import { CentralAiManager } from '../../../src/ai/central-manager.ts';
+import { PostgresAiInvocationAuditSink } from '../../../src/infrastructure/postgres/ai-invocation-audit-sink.ts';
 
 export interface ApiDependencies {
   readonly database: Database;
@@ -47,6 +49,7 @@ export interface ApiDependencies {
   readonly floor?: FloorService;
   readonly floorMap?: FloorMapReadService;
   readonly managerDashboard?: ManagerDashboardService;
+  readonly centralAiManager?: CentralAiManager;
   readonly kitchenTickets?: PostgresKitchenTicketRepository;
   readonly kitchenAssignments?: PostgresKitchenStationAssignmentRepository;
   close(): Promise<void>;
@@ -80,6 +83,7 @@ export async function createApiDependencies(environment: ApiEnvironment): Promis
       tasks: new PostgresWaiterTaskDashboardReadPort(),
     });
     const managerDashboard = new ManagerDashboardService(managerDashboardRepository);
+    const centralAiManager = new CentralAiManager(new PostgresAiInvocationAuditSink(database));
     const ordering = new OrderingService(
       new PostgresOrderRepository(database), catalog, () => new Date(),
       (context, serviceUnitId, transaction) => floor.canAccessServiceUnitInTransaction(context, serviceUnitId, transaction),
@@ -135,7 +139,7 @@ export async function createApiDependencies(environment: ApiEnvironment): Promis
     let closePromise: Promise<void> | undefined;
     return Object.freeze({
       database, guestSessions, guestSessionInitialization, catalog, ordering,
-      staffAuthentication, staffContextResolver, assistance, waiterTasks, floor, floorMap, managerDashboard,
+      staffAuthentication, staffContextResolver, assistance, waiterTasks, floor, floorMap, managerDashboard, centralAiManager,
       kitchenTickets: new PostgresKitchenTicketRepository(),
       kitchenAssignments: new PostgresKitchenStationAssignmentRepository(database),
       async close(): Promise<void> {

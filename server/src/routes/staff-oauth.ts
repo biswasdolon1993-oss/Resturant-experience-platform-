@@ -18,7 +18,7 @@ function cookie(request:FastifyRequest,name:string):string|null{
   for(const part of raw.split(';')){const i=part.indexOf('=');if(i>=0&&part.slice(0,i).trim()===name){if(result!==null)return null;result=part.slice(i+1).trim();}}
   return result;
 }
-function callbackConfig(providerName:Provider,environment:ApiEnvironment){
+function callbackConfig(providerName:Provider,environment:Pick<ApiEnvironment,'staffWebOrigins'|'oauthStateSecret'|'googleOAuth'|'appleOAuth'>){
   if(providerName==='google'&&environment.googleOAuth)return {
     provider:'GOOGLE' as const,clientId:environment.googleOAuth.clientId,redirectUri:environment.googleOAuth.redirectUri,
     exchange:{googleClientId:environment.googleOAuth.clientId,googleClientSecret:environment.googleOAuth.clientSecret},
@@ -38,7 +38,7 @@ function clearStateCookie(reply:any,providerName:Provider):void{
   const sameSite=providerName==='apple'?'None':'Lax';
   reply.header('Set-Cookie',STATE_COOKIE+'=; Path=/; HttpOnly; Secure; SameSite='+sameSite+'; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT');
 }
-function frontendRedirect(environment:ApiEnvironment,status:string,providerName:Provider):string{
+function frontendRedirect(environment:Pick<ApiEnvironment,'staffWebOrigins'|'oauthStateSecret'|'googleOAuth'|'appleOAuth'>,status:string,providerName:Provider):string{
   const target=new URL('/staff',environment.staffWebOrigins[0]);
   target.searchParams.set('oauth',status);
   target.searchParams.set('provider',providerName);

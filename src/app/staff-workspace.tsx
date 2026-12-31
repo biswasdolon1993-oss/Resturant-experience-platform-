@@ -26,6 +26,7 @@ export default function StaffWorkspace() {
   const [notice,setNotice]=useState('');
 
   const loadOutlets=useCallback(async()=>{
+    await initializeStaffCsrf();
     const result=await apiRequest<{outlets:OutletChoice[]}>('/api/v1/staff/outlets',{staff:true});
     setOutlets(result.outlets);
     const saved=typeof sessionStorage!=='undefined'?sessionStorage.getItem('vyora.staff.outlet'):null;
@@ -80,7 +81,8 @@ export default function StaffWorkspace() {
     if(!context)return;
     void refresh();
     const timer=window.setInterval(()=>{void refresh();},5000);
-    return()=>window.clearInterval(timer);
+    const csrfTimer=window.setInterval(()=>{void initializeStaffCsrf().catch(()=>undefined);},10*60*1000);
+    return()=>{window.clearInterval(timer);window.clearInterval(csrfTimer);};
   },[context,refresh]);
 
   async function login(event:React.FormEvent<HTMLFormElement>){

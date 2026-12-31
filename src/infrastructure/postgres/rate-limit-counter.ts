@@ -10,15 +10,15 @@ export class PostgresRateLimitCounter implements RateLimitCounter {
   async consume(bucketKey: string, policy: RateLimitPolicy): Promise<RateLimitDecision> {
     const result = await this.database.query<CounterRow>(
       `INSERT INTO api_rate_limit_buckets (bucket_key,policy_key,window_started_at,request_count)
-       VALUES ($1,$2,clock_timestamp(),1)
+       VALUES ($1,$2,statement_timestamp(),1)
        ON CONFLICT (policy_key,bucket_key) DO UPDATE SET
          window_started_at = CASE
-           WHEN api_rate_limit_buckets.window_started_at <= clock_timestamp() - ($3::bigint * interval '1 millisecond')
-           THEN clock_timestamp() ELSE api_rate_limit_buckets.window_started_at END,
+           WHEN api_rate_limit_buckets.window_started_at <= statement_timestamp() - ($3::bigint * interval '1 millisecond')
+           THEN statement_timestamp() ELSE api_rate_limit_buckets.window_started_at END,
          request_count = CASE
-           WHEN api_rate_limit_buckets.window_started_at <= clock_timestamp() - ($3::bigint * interval '1 millisecond')
+           WHEN api_rate_limit_buckets.window_started_at <= statement_timestamp() - ($3::bigint * interval '1 millisecond')
            THEN 1 ELSE api_rate_limit_buckets.request_count + 1 END,
-         updated_at = clock_timestamp()
+         updated_at = statement_timestamp()
        RETURNING request_count, window_started_at`,
       [bucketKey, policy.key, policy.windowMs],
     );

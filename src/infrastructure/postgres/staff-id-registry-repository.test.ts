@@ -168,3 +168,27 @@ test('does not claim ownership if invitation is missing or expired', async () =>
   assert.equal(redeemed, false);
   assert.equal(ownerClaimAttempted, false);
 });
+
+test('refuses Owner Activation issuance after the tenant has an Owner', async () => {
+  const statements: string[] = [];
+  const database = {
+    async query() { throw new Error('top-level query must not be used'); },
+    async transaction(work: (tx: { query: (sql: string, values?: readonly unknown[]) => Promise<{ rows: unknown[] }> }) => Promise<unknown>) {
+      return work({ async query(sql) {
+        statements.push(sql);
+        if (sql.includes('FROM tenants')) return { rows: [{ tenant_id: tenantId }] };
+        if (sql.includes('FROM tenant_owners')) return { rows: [{ account_id: accountId }] };
+        return { rows: [] };
+      }});
+    },
+  } as unknown as Database;
+  const repository = new PostgresStaffIdRegistryRepository(database);
+  const created = await repository.createInvitation({
+    tenantId, outletId, kind: 'OWNER_ACTIVATION', identifierFingerprint: 'd'.repeat(64),
+    fingerprintKeyVersion: 1, activationSecretHash: '$argon2id$' + 'x'.repeat(90),
+    permittedRole: 'owner', expiresAt,
+  });
+  assert.equal(created, false);
+  assert.equal(statements.length, 2);
+  assert.equal(statements.some(sql => sql.includes('INSERT INTO staff_id_registry')), false);
+});

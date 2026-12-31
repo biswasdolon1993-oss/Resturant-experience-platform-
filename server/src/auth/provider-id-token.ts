@@ -1,0 +1,106 @@
+import { createPublicKey, verify as verifySignature } from 'node:crypto';
+
+export type IdentityProvider = 'GOOGLE' | 'APPLE';
+export interface VerifiedProviderIdentity {
+  readonly provider: IdentityProvider;
+  readonly subject: string;
+  readonly email: string | null;
+  readonly emailVerified: boolean;
+}
+interface JwkSet { readonly keys: readonly JsonWebKey[] }
+interface JwtHeader { readonly alg?: unknown; readonly kid?: unknown; readonly typ?: unknown }
+interface JwtClaims {
+  readonly iss?: unknown; readonly aud?: unknown; readonly exp?: unknown;
+  readonly iat?: unknown; readonly sub?: unknown; readonly nonce?: unknown;
+  readonly email?: unknown; readonly email_verified?: unknown;
+}
+type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+
+const CONFIG = {
+  GOOGLE: { issuer: 'https://accounts.google.com', jwks: 'https://www.googleapis.com/oauth2/v3/certs', algorithm: 'RS256' },
+  APPLE: { issuer: 'https://appleid.apple.com', jwks: 'https://appleid.apple.com/auth/keys', algorithm: 'RS256' },
+} as const;
+const MAX_TOKEN_AGE_SECONDS = 10 * 60;
+const MAX_FUTURE_SKEW_SECONDS = 60;
+const cache = new Map<IdentityProvider, { keys: readonly JsonWebKey[]; expiresAt: number }>();
+
+function decodePart(value: string): Record<string, unknown> {
+  const parsed: unknown = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'));
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Invalid token payload.');
+  return parsed as Record<string, unknown>;
+}
+
+function audienceMatches(aud: unknown, clientId: string): boolean {
+  return typeof aud === 'string' ? aud === clientId :
+    Array.isArray(aud) && aud.length > 0 && aud.every(value => typeof value === 'string') && aud.includes(clientId);
+}
+
+async function getKeys(provider: IdentityProvider, fetcher: FetchLike, now: number): Promise<readonly JsonWebKey[]> {
+  const existing = cache.get(provider);
+  if (existing && existing.expiresAt > now) return existing.keys;
+  const response = await fetcher(CONFIG[provider].jwks, { method: 'GET', headers: { accept: 'application/json' } });
+  if (!response.ok) throw new Error('Provider signing keys are unavailable.');
+  const payload: unknown = await response.json();
+  if (!payload || typeof payload !== 'object' || !Array.isArray((payload as JwkSet).keys)) {
+    throw new Error('Provider signing keys are invalid.');
+  }
+  const keys = (payload as JwkSet).keys;
+  if (keys.length === 0 || keys.length > 20) throw new Error('Provider signing keys are invalid.');
+  cache.set(provider, { keys, expiresAt: now + 5 * 60 * 1000 });
+  return keys;
+}
+
+/** Verifies provider-signed OIDC ID tokens against pinned issuers and live JWKS. */
+export async function verifyProviderIdToken(input: {
+  readonly provider: IdentityProvider;
+  readonly idToken: string;
+  readonly clientId: string;
+  readonly expectedNonce: string;
+  readonly now?: number;
+  readonly fetcher?: FetchLike;
+}): Promise<VerifiedProviderIdentity> {
+  const nowMs = input.now ?? Date.now();
+  if (!Number.isSafeInteger(nowMs) || nowMs < 0 ||
+      !input.clientId || typeof input.expectedNonce !== 'string' || !input.expectedNonce) {
+    throw new TypeError('Invalid provider token verification input.');
+  }
+  const parts = input.idToken.split('.');
+  if (parts.length !== 3 || parts.some(part => !part)) throw new Error('Provider identity token is invalid.');
+  const header = decodePart(parts[0]!) as JwtHeader;
+  const claims = decodePart(parts[1]!) as JwtClaims;
+  const config = CONFIG[input.provider];
+  if (header.alg !== config.algorithm || typeof header.kid !== 'string' || header.kid.length > 256 ||
+      (header.typ !== undefined && header.typ !== 'JWT')) throw new Error('Provider token algorithm is not accepted.');
+
+  const fetcher = input.fetcher ?? fetch;
+  const keys = await getKeys(input.provider, fetcher, nowMs);
+  const jwk = keys.find(key => key.kid === header.kid && key.alg === config.algorithm && key.use === 'sig');
+  if (!jwk) {
+    cache.delete(input.provider);
+    throw new Error('Provider signing key was not found.');
+  }
+  const signingInput = Buffer.from(parts[0] + '.' + parts[1], 'ascii');
+  const signature = Buffer.from(parts[2]!, 'base64url');
+  const publicKey = createPublicKey({ key: jwk, format: 'jwk' });
+  const validSignature = verifySignature('RSA-SHA256', signingInput, publicKey, signature);
+  if (!validSignature) throw new Error('Provider identity token signature is invalid.');
+
+  const nowSeconds = Math.floor(nowMs / 1000);
+  if (claims.iss !== config.issuer || !audienceMatches(claims.aud, input.clientId) ||
+      typeof claims.sub !== 'string' || claims.sub.length < 1 || claims.sub.length > 255 ||
+      claims.nonce !== input.expectedNonce ||
+      !Number.isSafeInteger(claims.exp) || (claims.exp as number) <= nowSeconds ||
+      !Number.isSafeInteger(claims.iat) || (claims.iat as number) > nowSeconds + MAX_FUTURE_SKEW_SECONDS ||
+      nowSeconds - (claims.iat as number) > MAX_TOKEN_AGE_SECONDS) {
+    throw new Error('Provider identity token claims are invalid.');
+  }
+  const email = typeof claims.email === 'string' && claims.email.length <= 254
+    ? claims.email.trim().toLowerCase() : null;
+  const emailVerified = claims.email_verified === true || claims.email_verified === 'true';
+  return Object.freeze({
+    provider: input.provider,
+    subject: claims.sub,
+    email,
+    emailVerified,
+  });
+}

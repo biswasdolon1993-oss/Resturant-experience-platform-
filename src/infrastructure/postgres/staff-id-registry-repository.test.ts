@@ -8,6 +8,7 @@ const outletId = '22222222-2222-4222-8222-222222222222';
 const registryId = '33333333-3333-4333-8333-333333333333';
 const accountId = '44444444-4444-4444-8444-444444444444';
 const expiresAt = new Date('2027-01-30T00:00:00.000Z');
+const redeemedAt = new Date('2026-12-31T00:00:00.000Z');
 
 test('creates invitation and ISSUED audit event in one transaction without plaintext ID', async () => {
   const statements: { sql: string; values: readonly unknown[] }[] = [];
@@ -70,20 +71,21 @@ test('maps registry lookup using tenant and fingerprint scope', async () => {
   assert.deepEqual(values, [tenantId, 'c'.repeat(64), 1]);
 });
 
-test('redeems Owner Activation atomically, locks invitation, creates owner membership and audits', async () => {
+test('claims one tenant Owner and provisions memberships for every outlet in one transaction', async () => {
   const statements: { sql: string; values: readonly unknown[] }[] = [];
   const database = {
     async query() { throw new Error('top-level query must not be used'); },
     async transaction(work: (tx: { query: (sql: string, values?: readonly unknown[]) => Promise<{ rows: unknown[] }> }) => Promise<unknown>) {
       return work({ async query(sql, values = []) {
         statements.push({ sql, values });
-        if (sql.includes('FROM staff_id_registry') && sql.includes('FOR UPDATE')) {
-          return { rows: [{
-            registry_id: registryId, tenant_id: tenantId, outlet_id: outletId,
-            invitation_kind: 'OWNER_ACTIVATION', status: 'ISSUED', expires_at: expiresAt,
-          }] };
-        }
+        if (sql.includes('FROM tenants')) return { rows: [{ tenant_id: tenantId }] };
+        if (sql.includes('FROM tenant_owners')) return { rows: [] };
+        if (sql.includes('FROM staff_id_registry')) return { rows: [{
+          registry_id: registryId, tenant_id: tenantId, outlet_id: outletId,
+          invitation_kind: 'OWNER_ACTIVATION', status: 'ISSUED', expires_at: expiresAt,
+        }] };
         if (sql.includes('FROM staff_accounts')) return { rows: [{ account_id: accountId }] };
+        if (sql.includes('INSERT INTO tenant_owners')) return { rows: [{ tenant_id: tenantId }] };
         if (sql.includes('UPDATE staff_id_registry')) return { rows: [{ registry_id: registryId }] };
         return { rows: [] };
       }});
@@ -91,32 +93,78 @@ test('redeems Owner Activation atomically, locks invitation, creates owner membe
   } as unknown as Database;
   const repository = new PostgresStaffIdRegistryRepository(database);
   const redeemed = await repository.redeemOwnerActivation({
-    registryId, tenantId, outletId, accountId, at: new Date('2026-12-31T00:00:00.000Z'),
+    registryId, tenantId, outletId, accountId, at: redeemedAt,
   });
   assert.equal(redeemed, true);
-  assert.equal(statements.length, 5);
-  assert.match(statements[0]!.sql, /FOR UPDATE/);
-  assert.match(statements[2]!.sql, /INSERT INTO staff_outlet_memberships/);
-  assert.match(statements[2]!.sql, /'owner','ACTIVE'/);
-  assert.match(statements[3]!.sql, /status='REDEEMED'/);
-  assert.match(statements[4]!.sql, /'REDEEMED'/);
+  assert.equal(statements.length, 8);
+  assert.match(statements[0]!.sql, /FROM tenants[\s\S]*FOR UPDATE/);
+  assert.match(statements[1]!.sql, /FROM tenant_owners[\s\S]*FOR UPDATE/);
+  assert.match(statements[4]!.sql, /INSERT INTO tenant_owners/);
+  assert.match(statements[5]!.sql, /SELECT \$1, o\.outlet_id, \$2, 'owner', 'ACTIVE'/);
+  assert.match(statements[5]!.sql, /ON CONFLICT/);
+  assert.match(statements[6]!.sql, /status='REDEEMED'/);
+  assert.match(statements[7]!.sql, /'REDEEMED'/);
 });
 
-test('does not create owner membership if invitation is missing or expired', async () => {
-  let membershipInsert = false;
+test('rejects a second Owner claim before reading or consuming another activation', async () => {
+  const statements: string[] = [];
   const database = {
     async query() { throw new Error('top-level query must not be used'); },
     async transaction(work: (tx: { query: (sql: string, values?: readonly unknown[]) => Promise<{ rows: unknown[] }> }) => Promise<unknown>) {
       return work({ async query(sql) {
-        if (sql.includes('INSERT INTO staff_outlet_memberships')) membershipInsert = true;
+        statements.push(sql);
+        if (sql.includes('FROM tenants')) return { rows: [{ tenant_id: tenantId }] };
+        if (sql.includes('FROM tenant_owners')) return { rows: [{ account_id: accountId }] };
         return { rows: [] };
       }});
     },
   } as unknown as Database;
   const repository = new PostgresStaffIdRegistryRepository(database);
   const redeemed = await repository.redeemOwnerActivation({
-    registryId, tenantId, outletId, accountId, at: new Date('2026-12-31T00:00:00.000Z'),
+    registryId, tenantId, outletId, accountId, at: redeemedAt,
   });
   assert.equal(redeemed, false);
-  assert.equal(membershipInsert, false);
+  assert.equal(statements.length, 2);
+  assert.equal(statements.some(sql => sql.includes('UPDATE staff_id_registry')), false);
+});
+
+test('does not claim ownership when tenant is missing or inactive', async () => {
+  const statements: string[] = [];
+  const database = {
+    async query() { throw new Error('top-level query must not be used'); },
+    async transaction(work: (tx: { query: (sql: string, values?: readonly unknown[]) => Promise<{ rows: unknown[] }> }) => Promise<unknown>) {
+      return work({ async query(sql) {
+        statements.push(sql);
+        return { rows: [] };
+      }});
+    },
+  } as unknown as Database;
+  const repository = new PostgresStaffIdRegistryRepository(database);
+  const redeemed = await repository.redeemOwnerActivation({
+    registryId, tenantId, outletId, accountId, at: redeemedAt,
+  });
+  assert.equal(redeemed, false);
+  assert.equal(statements.length, 1);
+});
+
+test('does not claim ownership if invitation is missing or expired', async () => {
+  let ownerClaimAttempted = false;
+  const database = {
+    async query() { throw new Error('top-level query must not be used'); },
+    async transaction(work: (tx: { query: (sql: string, values?: readonly unknown[]) => Promise<{ rows: unknown[] }> }) => Promise<unknown>) {
+      return work({ async query(sql) {
+        if (sql.includes('FROM tenants')) return { rows: [{ tenant_id: tenantId }] };
+        if (sql.includes('FROM tenant_owners')) return { rows: [] };
+        if (sql.includes('FROM staff_id_registry')) return { rows: [] };
+        if (sql.includes('INSERT INTO tenant_owners')) ownerClaimAttempted = true;
+        return { rows: [] };
+      }});
+    },
+  } as unknown as Database;
+  const repository = new PostgresStaffIdRegistryRepository(database);
+  const redeemed = await repository.redeemOwnerActivation({
+    registryId, tenantId, outletId, accountId, at: redeemedAt,
+  });
+  assert.equal(redeemed, false);
+  assert.equal(ownerClaimAttempted, false);
 });

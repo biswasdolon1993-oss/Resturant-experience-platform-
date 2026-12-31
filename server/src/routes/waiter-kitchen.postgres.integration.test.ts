@@ -245,6 +245,36 @@ test('waiter and kitchen HTTP workflows against live PostgreSQL', {
       assert.equal(foreignOutlet.statusCode, 403);
     });
 
+    await t.test('manager dashboard and floor map expose verified outlet data', async () => {
+      const dashboard = await app!.inject({
+        method: 'GET', url: '/api/v1/manager/dashboard', headers: manager.headers,
+      });
+      assert.equal(dashboard.statusCode, 200, dashboard.body);
+      const snapshot = dashboard.json<{floor:{configuredTables:number};orders:{submittedOrders:number;readyLines:number};assistance:{open:number};waiterTasks:{open:number}}>();
+      assert.equal(snapshot.floor.configuredTables, 2);
+      assert.equal(snapshot.orders.submittedOrders, 2);
+      assert.equal(snapshot.orders.readyLines, 2);
+      assert.equal(snapshot.assistance.open, 2);
+      assert.equal(snapshot.waiterTasks.open, 2);
+
+      const managerMap = await app!.inject({
+        method: 'GET', url: '/api/v1/floor/map', headers: manager.headers,
+      });
+      assert.equal(managerMap.statusCode, 200, managerMap.body);
+      assert.equal(managerMap.json<{tables:unknown[]}>().tables.length, 2);
+      const waiterMap = await app!.inject({
+        method: 'GET', url: '/api/v1/floor/map', headers: waiter.headers,
+      });
+      assert.equal(waiterMap.statusCode, 200, waiterMap.body);
+      assert.equal(waiterMap.json<{tables:unknown[]}>().tables.length, 1);
+
+      const waiterAssistance = await app!.inject({
+        method: 'GET', url: '/api/v1/assistance/queue', headers: waiter.headers,
+      });
+      assert.equal(waiterAssistance.statusCode, 200, waiterAssistance.body);
+      assert.deepEqual(waiterAssistance.json<Array<{requestId:string}>>().map(value=>value.requestId),[requestA]);
+    });
+
     await t.test('waiter confirms and completes a task with append-only history', async () => {
       const noCsrf = await app!.inject({
         method: 'POST', url: '/api/v1/waiter/tasks/' + taskA + '/confirm', headers: waiter.headers,

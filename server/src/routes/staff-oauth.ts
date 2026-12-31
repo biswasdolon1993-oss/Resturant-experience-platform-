@@ -3,7 +3,7 @@ import type { ApiDependencies } from '../composition/dependencies.ts';
 import type { ApiEnvironment } from '../config/environment.ts';
 import { createOAuthTransaction, openOAuthTransaction, sealOAuthTransaction } from '../auth/oauth-transaction.ts';
 import { buildProviderAuthorizationUrl } from '../auth/provider-authorization-url.ts';
-import { exchangeProviderAuthorizationCode } from '../auth/provider-token-exchange.ts';
+import { NativeOAuthAuthorizationCodeExchanger } from '../auth/oauth-code-exchanger.ts';
 import { NativeJwksOAuthProviderVerifier } from '../auth/oauth-provider-verifier.ts';
 
 const STATE_COOKIE='__Host-vyora_oauth_state';
@@ -56,6 +56,7 @@ export async function registerStaffOAuthRoutes(
   environment:Pick<ApiEnvironment,'staffWebOrigins'|'oauthStateSecret'|'googleOAuth'|'appleOAuth'>,
 ):Promise<void>{
   const verifier=dependencies.oauthProviderVerifier??new NativeJwksOAuthProviderVerifier();
+  const exchanger=dependencies.oauthCodeExchanger??new NativeOAuthAuthorizationCodeExchanger();
 
   app.get('/api/v1/staff/oauth/:provider/start',async(request,reply)=>{
     reply.header('Cache-Control','no-store');
@@ -99,7 +100,7 @@ export async function registerStaffOAuthRoutes(
       return reply.code(302).header('Location',frontendRedirect(environment,'failed',providerName)).send();
     }
     try{
-      const exchanged=await exchangeProviderAuthorizationCode({
+      const exchanged=await exchanger.exchange({
         provider:config.provider,code,redirectUri:config.redirectUri,
         ...(config.provider==='GOOGLE'?{codeVerifier:transaction.codeVerifier}:{}),
         config:config.exchange,

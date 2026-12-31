@@ -10,11 +10,15 @@ const environmentSchema = z.object({
   STAFF_WEB_ORIGINS: z.string().default('http://localhost:3000'),
   DEVICE_VERIFICATION_MODE: z.enum(['disabled', 'required']).optional(),
   NETWORK_VERIFICATION_MODE: z.enum(['disabled', 'required']).optional(),
+  RATE_LIMIT_IDENTITY_SECRET: z.string().refine((value) => Buffer.byteLength(value, 'utf8') >= 32, 'RATE_LIMIT_IDENTITY_SECRET must contain at least 32 bytes.').optional(),
 }).superRefine((value, context) => {
   const origins = value.STAFF_WEB_ORIGINS.split(',').map((origin) => origin.trim()).filter(Boolean);
   if (origins.length === 0) {
     context.addIssue({ code: 'custom', path: ['STAFF_WEB_ORIGINS'], message: 'At least one trusted staff web origin is required.' });
     return;
+  }
+  if (value.NODE_ENV === 'production' && !value.RATE_LIMIT_IDENTITY_SECRET) {
+    context.addIssue({ code: 'custom', path: ['RATE_LIMIT_IDENTITY_SECRET'], message: 'A dedicated rate-limit identity secret is required in production.' });
   }
   for (const origin of origins) {
     let parsed: URL;
@@ -39,6 +43,7 @@ export interface ApiEnvironment {
   readonly staffWebOrigins: readonly string[];
   readonly deviceVerificationMode: 'disabled' | 'required';
   readonly networkVerificationMode: 'disabled' | 'required';
+  readonly rateLimitIdentitySecret: string;
 }
 
 /** Reads and validates API process configuration without exposing secret values. */
@@ -59,5 +64,6 @@ export function loadApiEnvironment(source: NodeJS.ProcessEnv = process.env): Api
     staffWebOrigins: Object.freeze(parsed.data.STAFF_WEB_ORIGINS.split(',').map((origin) => origin.trim()).filter(Boolean)),
     deviceVerificationMode: parsed.data.DEVICE_VERIFICATION_MODE ?? (parsed.data.NODE_ENV === 'production' ? 'required' : 'disabled'),
     networkVerificationMode: parsed.data.NETWORK_VERIFICATION_MODE ?? (parsed.data.NODE_ENV === 'production' ? 'required' : 'disabled'),
+    rateLimitIdentitySecret: parsed.data.RATE_LIMIT_IDENTITY_SECRET ?? parsed.data.GUEST_SESSION_SIGNING_SECRET,
   });
 }

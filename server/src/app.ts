@@ -11,6 +11,7 @@ import { registerAssistanceRoutes } from './routes/assistance.ts';
 import { registerWaiterRoutes } from './routes/waiter.ts';
 import { registerKitchenRoutes } from './routes/kitchen.ts';
 import { registerFloorManagerRoutes } from './routes/floor-manager.ts';
+import { registerAiRoutes } from './routes/ai.ts';
 
 export interface BuildApiAppOptions {
   readonly environment: Pick<ApiEnvironment, 'nodeEnv' | 'logLevel' | 'guestSessionSigningSecret' | 'staffWebOrigins'>;
@@ -55,6 +56,7 @@ export async function buildApiApp(options: BuildApiAppOptions): Promise<FastifyI
   await registerWaiterRoutes(app, options.dependencies, options.environment);
   await registerKitchenRoutes(app, options.dependencies, options.environment);
   await registerFloorManagerRoutes(app, options.dependencies, options.environment);
+  await registerAiRoutes(app, options.dependencies, options.environment.guestSessionSigningSecret, options.environment);
 
   app.addHook('onClose', async () => {
     await options.dependencies.close();

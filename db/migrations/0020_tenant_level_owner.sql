@@ -4,20 +4,38 @@
 
 BEGIN;
 
-DO $$
+DO $
 BEGIN
   IF EXISTS (
     SELECT tenant_id
     FROM staff_outlet_memberships
-    WHERE role = 'owner'
+    WHERE role = 'owner' AND status = 'ACTIVE'
     GROUP BY tenant_id
     HAVING COUNT(DISTINCT account_id) > 1
   ) THEN
     RAISE EXCEPTION
-      'Cannot establish tenant-level ownership: a tenant has multiple historical Owner accounts. Resolve ownership explicitly before applying migration 0020.';
+      'Cannot establish tenant-level ownership: a tenant has multiple active Owner accounts. Resolve ownership explicitly before applying migration 0020.';
+  END IF;
+
+  IF EXISTS (
+    WITH canonical_owners AS (
+      SELECT tenant_id, min(account_id::text)::uuid AS account_id
+      FROM staff_outlet_memberships
+      WHERE role = 'owner' AND status = 'ACTIVE'
+      GROUP BY tenant_id
+    )
+    SELECT 1
+    FROM canonical_owners owner
+    INNER JOIN staff_outlet_memberships membership
+      ON membership.tenant_id = owner.tenant_id
+     AND membership.account_id = owner.account_id
+    WHERE membership.status <> 'ACTIVE'
+  ) THEN
+    RAISE EXCEPTION
+      'Cannot establish tenant-level ownership: a current Owner has a suspended or removed outlet membership. Resolve the membership explicitly before applying migration 0020.';
   END IF;
 END;
-$$;
+$;
 
 CREATE TABLE tenant_owners (
   tenant_id UUID PRIMARY KEY,
@@ -46,7 +64,7 @@ CREATE INDEX tenant_owners_account_idx
 INSERT INTO tenant_owners (tenant_id, account_id, created_at)
 SELECT tenant_id, min(account_id::text)::uuid, min(created_at)
 FROM staff_outlet_memberships
-WHERE role = 'owner'
+WHERE role = 'owner' AND status = 'ACTIVE'
 GROUP BY tenant_id;
 
 -- Normalize the existing Owner's membership across every current outlet.
@@ -78,8 +96,8 @@ BEGIN
     RETURN OLD;
   END IF;
 
-  IF NEW.role = 'owner' AND
-     (owner_account IS NULL OR owner_account <> NEW.account_id OR NEW.status <> 'ACTIVE') THEN
+  IF NEW.role = 'owner' AND NEW.status = 'ACTIVE' AND
+     (owner_account IS NULL OR owner_account <> NEW.account_id) THEN
     RAISE EXCEPTION 'Only the registered tenant Owner may hold an active Owner membership.';
   END IF;
 
@@ -88,7 +106,7 @@ BEGIN
     RAISE EXCEPTION 'The tenant Owner must retain an active Owner membership in every outlet.';
   END IF;
 
-  IF TG_OP = 'UPDATE' AND OLD.role = 'owner' AND OLD.account_id = owner_account AND
+  IF TG_OP = 'UPDATE' AND OLD.role = 'owner' AND OLD.status = 'ACTIVE' AND OLD.account_id = owner_account AND
      (NEW.account_id <> owner_account OR NEW.role <> 'owner' OR NEW.status <> 'ACTIVE') THEN
     RAISE EXCEPTION 'The tenant Owner membership cannot be reassigned outside an ownership transfer.';
   END IF;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { generateKeyPairSync, createPublicKey, verify as verifySignature } from 'node:crypto';
+import { generateKeyPairSync, verify as verifySignature } from 'node:crypto';
 import { exchangeProviderAuthorizationCode } from './provider-token-exchange.ts';
 
 test('Google code exchange sends the PKCE verifier to the fixed token endpoint',async()=>{
@@ -49,6 +49,6 @@ test('Apple code exchange creates a signed client secret and does not send undoc
   assert.equal(header.kid,'key-id');
   assert.equal(claims.iss,'team-id');
   assert.equal(claims.sub,'apple-services-id');
-  const valid=verifySignature('sha256',Buffer.from(parts[0]+'.'+parts[1]),createPublicKey(pair.publicKey),Buffer.from(parts[2]!,'base64url'));
+  const valid=verifySignature('sha256',Buffer.from(parts[0]+'.'+parts[1]),{key:pair.publicKey,dsaEncoding:'ieee-p1363'},Buffer.from(parts[2]!,'base64url'));
   assert.equal(valid,true);
 });

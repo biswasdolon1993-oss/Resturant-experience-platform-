@@ -16,11 +16,11 @@ test('Google authorization URL requests OIDC identity and PKCE', () => {
   assert.equal(url.searchParams.get('scope'), 'openid email');
   assert.equal(url.searchParams.get('state'), transaction.state);
   assert.equal(url.searchParams.get('nonce'), transaction.nonce);
-  assert.equal(url.searchParams.get('code_challenge'), transaction.codeChallenge);
+  assert.equal(url.searchParams.get('code_challenge'), null);
   assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
 });
 
-test('Apple authorization URL requests email/name with state, nonce and PKCE', () => {
+test('Apple authorization URL uses form_post and provider nonce without Google-only PKCE', () => {
   const transaction = createOAuthTransaction(1_800_000_000_000);
   const url = new URL(buildProviderAuthorizationUrl({
     provider: 'APPLE',
@@ -29,7 +29,7 @@ test('Apple authorization URL requests email/name with state, nonce and PKCE', (
     transaction,
   }));
   assert.equal(url.origin, 'https://appleid.apple.com');
-  assert.equal(url.searchParams.get('response_mode'), 'query');
+  assert.equal(url.searchParams.get('response_mode'), 'form_post');
   assert.equal(url.searchParams.get('scope'), 'name email');
   assert.equal(url.searchParams.get('state'), transaction.state);
   assert.equal(url.searchParams.get('nonce'), transaction.nonce);

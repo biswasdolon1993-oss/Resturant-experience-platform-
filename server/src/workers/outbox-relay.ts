@@ -82,13 +82,23 @@ export class OutboxRelay {
         const retryAt = terminal || event.attemptCount >= MAX_ATTEMPTS
           ? null
           : new Date(Date.now() + Math.min(60_000, 1_000 * (2 ** (event.attemptCount - 1))));
-        const recorded = await this.outbox.recordFailure({
-          eventId: event.eventId,
-          claimToken: event.claimToken,
-          failedAt: new Date(),
-          errorCode: terminal ? 'UNSUPPORTED_EVENT_TYPE' : 'CONSUMER_PROCESSING_FAILED',
-          retryAt,
-        });
+        let recorded: boolean;
+        try {
+          recorded = await this.outbox.recordFailure({
+            eventId: event.eventId,
+            claimToken: event.claimToken,
+            failedAt: new Date(),
+            errorCode: terminal ? 'UNSUPPORTED_EVENT_TYPE' : 'CONSUMER_PROCESSING_FAILED',
+            retryAt,
+          });
+        } catch (persistenceError) {
+          // Preserve both failures. In particular, a PostgreSQL transaction-aborted
+          // error here must not hide the consumer/acknowledgement error that caused it.
+          throw new AggregateError(
+            [error, persistenceError],
+            'Outbox event processing failed and the failure could not be recorded.',
+          );
+        }
         if (recorded) failed += 1;
         else leaseLost += 1;
       }

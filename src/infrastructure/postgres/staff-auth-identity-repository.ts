@@ -21,14 +21,14 @@ export class PostgresStaffAuthIdentityRepository {
       throw new TypeError('Invalid provider identity.');
     }
     const result = await this.database.query<IdentityRow>(
-      `SELECT i.tenant_id AS "tenantId", i.account_id AS "accountId",
-              a.credential_version AS "credentialVersion"
-       FROM staff_auth_identities i
-       INNER JOIN staff_accounts a
-         ON a.tenant_id=i.tenant_id AND a.account_id=i.account_id
-       WHERE i.provider=$1 AND i.provider_subject=$2
+      `UPDATE staff_auth_identities i
+       SET last_authenticated_at=now()
+       FROM staff_accounts a
+       WHERE a.tenant_id=i.tenant_id AND a.account_id=i.account_id
+         AND i.provider=$1 AND i.provider_subject=$2
          AND i.revoked_at IS NULL AND a.status='ACTIVE'
-       LIMIT 2`,
+       RETURNING i.tenant_id AS "tenantId", i.account_id AS "accountId",
+                 a.credential_version AS "credentialVersion"`,
       [provider, subject],
     );
     if (result.rows.length > 1) throw new Error('Provider identity uniqueness invariant failed.');
@@ -50,7 +50,7 @@ export class PostgresStaffAuthIdentityRepository {
     readonly emailVerified: boolean;
     readonly at: Date;
   }): Promise<void> {
-    if (!input.accountId || !['GOOGLE', 'APPLE'].includes(input.provider) ||
+    if (!input.accountId || !['GOOGLE', 'APPLE'].includes(input.provider) || typeof input.emailVerified !== 'boolean' ||
         typeof input.subject !== 'string' || !input.subject.trim() || input.subject.length > 255 ||
         (input.email !== null && (input.email !== input.email.trim().toLowerCase() || input.email.length > 254)) ||
         !(input.at instanceof Date) || !Number.isFinite(input.at.getTime())) {

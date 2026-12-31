@@ -63,6 +63,9 @@ export async function createApiDependencies(environment: ApiEnvironment): Promis
   const database = createPostgresDatabase({
     connectionString: environment.databaseUrl,
     application_name: 'vyora-api',
+    max: 10,
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 5_000,
   });
   try {
     const guestSessions = new PostgresGuestSessionsRepository(database);

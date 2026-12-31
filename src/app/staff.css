@@ -5,3 +5,49 @@
 .staff-login a.staff-social-button:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,.34)}
 .staff-login a.staff-social-button:focus-visible{outline:2px solid #e5b96f;outline-offset:4px}
 @media(prefers-reduced-motion:reduce){.staff-login a.staff-social-button{transition:none}.staff-login a.staff-social-button:hover{transform:none}}
+
+/* Vyora identity-first login and registration experience */
+.staff-identity-shell{max-width:1080px}
+.staff-identity-intro{max-width:520px;margin:12px 0;color:#c5cad5!important;font-size:15px}
+.staff-identity-panel,.staff-registration-panel{max-width:820px;margin:30px auto;background:#12141d;border:1px solid rgba(255,255,255,.09);padding:clamp(20px,4vw,34px)}
+.staff-identity-heading{margin-bottom:22px}
+.staff-identity-heading h2{font-size:clamp(24px,4vw,32px);margin:8px 0}
+.staff-identity-heading>p:last-child{font-size:13px;margin:8px 0;color:#aab1c0}
+.staff-provider-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.staff-provider-card{min-width:0;padding:20px;background:#191c28;border:1px solid rgba(255,255,255,.1);display:grid;gap:14px}
+.staff-provider-unavailable{background:#10121a;border-style:dashed;opacity:.86}
+.staff-provider-title{display:flex;align-items:center;gap:12px}
+.staff-provider-title>div{display:grid;gap:4px}
+.staff-provider-title strong{font-size:15px;color:#e2e8f0}
+.staff-provider-title small{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#9aa3b5}
+.staff-provider-logo{width:48px;height:48px;display:grid;place-items:center;border-radius:50%;flex:0 0 auto}
+.staff-google-logo{background:#fff}
+.staff-google-logo svg{width:30px;height:30px}
+.staff-apple-logo{background:#050505;color:#fff;border:1px solid rgba(255,255,255,.18)}
+.staff-apple-logo svg{width:25px;height:25px}
+.staff-provider-action,.staff-provider-status{min-height:50px;display:flex;align-items:center;justify-content:center;gap:10px;padding:12px 14px;border-radius:4px;background:#e5b96f;color:#090a0f;text-decoration:none;font-weight:700;font-size:13px}
+.staff-provider-action:hover{filter:brightness(1.06)}
+.staff-provider-action-apple{background:#050505;color:#fff;border:1px solid rgba(255,255,255,.22)}
+.staff-provider-status{background:#252936;color:#9aa3b5;border:1px solid rgba(255,255,255,.08);letter-spacing:.16em;font-size:11px}
+.staff-provider-description{font-size:11px!important;line-height:1.6!important;margin:0;color:#9aa3b5!important}
+.staff-account-confirmation{margin-top:16px;padding:18px;background:#0d0f17;border:1px solid rgba(229,185,111,.2)}
+.staff-account-confirmation>strong{display:block;margin:8px 0;color:#e2e8f0;font-size:14px}
+.staff-account-confirmation>p:not(.eyebrow){font-size:12px;margin:4px 0 14px}
+.staff-confirm-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.staff-confirm-actions button{min-width:64px;min-height:42px}
+.staff-confirm-actions button:disabled{opacity:.45;cursor:not-allowed}
+.staff-confirm-actions .staff-secondary-button{background:#191c28;color:#e2e8f0;border:1px solid rgba(255,255,255,.14)}
+.staff-confirm-actions .staff-text-button{background:transparent;color:#e5b96f;border:1px solid rgba(229,185,111,.25)}
+.staff-account-confirmation>small{display:block;margin-top:12px;color:#7f8798;font-size:10px;line-height:1.5}
+.staff-registration-panel{margin-top:18px}
+.staff-registration-tabs{display:flex;gap:8px;margin-bottom:20px}
+.staff-registration-tabs button{flex:1;background:#191c28;color:#aab1c0;border:1px solid rgba(255,255,255,.12)}
+.staff-registration-tabs button.is-active{background:#e5b96f;color:#090a0f;border-color:#e5b96f}
+.staff-registration-form{display:grid;gap:16px}
+.staff-registration-form>label:not(.staff-policy-check){display:grid;gap:8px;color:#aab1c0;font-size:10px;letter-spacing:.12em}
+.staff-registration-form input:not([type=checkbox]){font:inherit;letter-spacing:normal;font-size:14px}
+.staff-policy-check{display:flex;align-items:flex-start;gap:12px;padding:14px;background:#0d0f17;border:1px solid rgba(255,255,255,.09);color:#c5cad5;font-size:12px;line-height:1.6}
+.staff-policy-check input[type=checkbox]{width:20px;height:20px;min-height:20px;flex:0 0 auto;margin:1px 0;accent-color:#e5b96f}
+.staff-registration-form button[type=submit]:disabled{opacity:.42;cursor:not-allowed}
+.staff-registry-note{margin:16px 0 0;font-size:11px!important;line-height:1.65!important;color:#8e97a8!important}
+@media(max-width:650px){.staff-identity-panel,.staff-registration-panel{margin:22px auto;padding:18px}.staff-provider-grid{grid-template-columns:1fr}.staff-provider-card{padding:16px}.staff-registration-tabs{flex-direction:column}.staff-confirm-actions>*{flex:1}.staff-identity-shell .staff-header{flex-direction:column}.staff-identity-shell .staff-brand-tagline{margin-top:8px}}

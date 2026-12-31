@@ -4,6 +4,7 @@ import type { ApiDependencies } from '../composition/dependencies.ts';
 import type { ApiEnvironment } from '../config/environment.ts';
 import { validateRequest } from '../plugins/validation.ts';
 import { validateStaffCsrf, withStaffContext } from '../plugins/staff-context.ts';
+import type { CustomerOrder } from '../../../src/ordering/ordering.ts';
 
 const taskParams=z.object({taskId:z.string().uuid()}).strict();
 function taskResponse(value:{taskId:string;serviceUnitId:string;sourceId:string;taskType:string;status:string;createdAt:Date;confirmedAt:Date|null;completedAt:Date|null}){
@@ -14,6 +15,21 @@ function taskResponse(value:{taskId:string;serviceUnitId:string;sourceId:string;
 
 export async function registerWaiterRoutes(app:FastifyInstance,dependencies:ApiDependencies,
   environment:Pick<ApiEnvironment,'staffWebOrigins'>):Promise<void>{
+  app.get('/api/v1/waiter/orders/ready',async request=>{
+    if(!dependencies.floor||!dependencies.ordering) throw new Error('Waiter order service is unavailable.');
+    return withStaffContext(request,dependencies,async context=>{
+      const layout=await dependencies.floor!.getLayout(context);
+      const orders=await dependencies.ordering!.listReadyForService(context,layout.tables.map(table=>table.serviceUnitId));
+      return orders.map((order:CustomerOrder)=>({
+        orderId:order.orderId,serviceUnitId:order.serviceUnitId,
+        lines:order.lines.filter(line=>line.status==='READY').map(line=>({
+          lineId:line.lineId,quantity:line.quantity,itemName:line.snapshot.itemName,
+          customerInstructions:line.customerInstructions,
+          customizations:line.snapshot.customizations.map(group=>({groupName:group.groupName,options:group.optionNames})),
+        })),
+      }));
+    });
+  });
   app.get('/api/v1/waiter/tasks',async request=>{
     if(!dependencies.floor||!dependencies.waiterTasks) throw new Error('Waiter tasks are unavailable.');
     return withStaffContext(request,dependencies,async context=>{

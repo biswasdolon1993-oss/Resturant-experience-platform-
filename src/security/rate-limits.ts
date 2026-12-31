@@ -33,7 +33,7 @@ export class SharedRateLimiter {
       !Number.isSafeInteger(policy.windowMs) || policy.windowMs < 1) {
       throw new TypeError('A valid identity and rate-limit policy are required.');
     }
-    const bucketKey = createHash('sha256').update(policy.key).update('\0').update(identity).digest('hex');
+    const bucketKey = createHmac('sha256', this.identityHashSecret).update(policy.key).update('\0').update(identity).digest('hex');
     const decision = await this.counter.consume(bucketKey, policy);
     this.callsSincePrune += 1;
     if (this.callsSincePrune >= 1000 && this.counter.prune) {

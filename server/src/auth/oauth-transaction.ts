@@ -7,12 +7,14 @@ export interface OAuthTransaction {
   readonly codeChallenge: string;
   readonly expiresAt: number;
   readonly linkAccountId?: string;
+  readonly provider?: 'GOOGLE' | 'APPLE';
 }
 
 export interface VerifiedOAuthTransaction {
   readonly nonce: string;
   readonly codeVerifier: string;
   readonly linkAccountId?: string;
+  readonly provider?: 'GOOGLE' | 'APPLE';
 }
 
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -27,14 +29,15 @@ function validSecret(secret: unknown): secret is string {
 }
 
 /** Creates one short-lived, PKCE-bound OIDC transaction for a single browser redirect. */
-export function createOAuthTransaction(now = Date.now(), linkAccountId?: string): OAuthTransaction {
+export function createOAuthTransaction(now = Date.now(), linkAccountId?: string, provider?: 'GOOGLE' | 'APPLE'): OAuthTransaction {
   if (!Number.isSafeInteger(now) || now < 0) throw new TypeError('Invalid OAuth clock.');
   const state = randomBytes(32).toString('base64url');
   const nonce = randomBytes(32).toString('base64url');
   const codeVerifier = randomBytes(32).toString('base64url');
   const codeChallenge = createHash('sha256').update(codeVerifier, 'ascii').digest('base64url');
   if (linkAccountId !== undefined && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(linkAccountId)) throw new TypeError('Invalid OAuth link account.');
-  return Object.freeze({ state, nonce, codeVerifier, codeChallenge, expiresAt: now + MAX_AGE_MS, ...(linkAccountId ? { linkAccountId } : {}) });
+  if (provider !== undefined && provider !== 'GOOGLE' && provider !== 'APPLE') throw new TypeError('Invalid OAuth provider.');
+  return Object.freeze({ state, nonce, codeVerifier, codeChallenge, expiresAt: now + MAX_AGE_MS, ...(linkAccountId ? { linkAccountId } : {}), ...(provider ? { provider } : {}) });
 }
 
 /** Signs the transaction for an HttpOnly, Secure, SameSite=Lax browser cookie. */
@@ -52,6 +55,7 @@ export function sealOAuthTransaction(transaction: OAuthTransaction, secret: stri
     codeChallenge: transaction.codeChallenge,
     expiresAt: transaction.expiresAt,
     ...(transaction.linkAccountId ? { linkAccountId: transaction.linkAccountId } : {}),
+    ...(transaction.provider ? { provider: transaction.provider } : {}),
   })).toString('base64url');
   return payload + '.' + mac(payload, secret).toString('base64url');
 }
@@ -80,8 +84,9 @@ export function openOAuthTransaction(
         (raw.expiresAt as number) > now + MAX_AGE_MS + 30_000) return null;
     const calculated = createHash('sha256').update(raw.codeVerifier, 'ascii').digest('base64url');
     if (calculated !== raw.codeChallenge) return null;
-    if (raw.linkAccountId !== undefined && (typeof raw.linkAccountId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(raw.linkAccountId))) return null;
-    return Object.freeze({ nonce: raw.nonce, codeVerifier: raw.codeVerifier, ...(typeof raw.linkAccountId === 'string' ? { linkAccountId: raw.linkAccountId } : {}) });
+    if (raw.linkAccountId !== undefined && (typeof raw.linkAccountId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i.test(raw.linkAccountId))) return null;
+    if (raw.provider !== undefined && raw.provider !== 'GOOGLE' && raw.provider !== 'APPLE') return null;
+    return Object.freeze({ nonce: raw.nonce, codeVerifier: raw.codeVerifier, ...(typeof raw.linkAccountId === 'string' ? { linkAccountId: raw.linkAccountId } : {}), ...(raw.provider === 'GOOGLE' || raw.provider === 'APPLE' ? { provider: raw.provider } : {}) });
   } catch {
     return null;
   }

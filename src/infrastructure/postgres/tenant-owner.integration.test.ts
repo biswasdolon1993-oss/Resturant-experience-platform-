@@ -44,18 +44,29 @@ test('tenant-level Owner invariants hold in PostgreSQL', {
   try {
     await assert.rejects(database.transaction(async (tx) => {
       const tenantId = randomUUID();
+      const secondTenantId = randomUUID();
       const firstOutletId = randomUUID();
       const secondOutletId = randomUUID();
+      const otherTenantOutletId = randomUUID();
       const ownerAccountId = randomUUID();
       const otherAccountId = randomUUID();
+      const otherTenantAccountId = randomUUID();
 
       await tx.query(
         'INSERT INTO tenants (tenant_id, display_name) VALUES ($1, $2)',
         [tenantId, `owner-test-${tenantId}`],
       );
       await tx.query(
+        'INSERT INTO tenants (tenant_id, display_name) VALUES ($1, $2)',
+        [secondTenantId, 'owner-test-' + secondTenantId],
+      );
+      await tx.query(
         'INSERT INTO outlets (tenant_id, outlet_id, display_name) VALUES ($1, $2, $3)',
         [tenantId, firstOutletId, 'Owner Test Outlet One'],
+      );
+      await tx.query(
+        'INSERT INTO outlets (tenant_id, outlet_id, display_name) VALUES ($1, $2, $3)',
+        [secondTenantId, otherTenantOutletId, 'Other Tenant Outlet'],
       );
       await tx.query(
         `INSERT INTO staff_accounts
@@ -63,6 +74,11 @@ test('tenant-level Owner invariants hold in PostgreSQL', {
          VALUES ($1,$2,$3,$4),($1,$5,$6,$4)`,
         [tenantId, ownerAccountId, `owner-${ownerAccountId}@example.test`,
           'integration-only-placeholder-hash', otherAccountId, `other-${otherAccountId}@example.test`],
+      );
+
+      await tx.query(
+        'INSERT INTO staff_accounts (tenant_id, account_id, email_normalized, password_hash) VALUES ($1,$2,$3,$4)',
+        [secondTenantId, otherTenantAccountId, 'other-tenant-' + otherTenantAccountId + '@example.test', 'integration-only-placeholder-hash'],
       );
 
       await tx.query(
@@ -116,6 +132,12 @@ test('tenant-level Owner invariants hold in PostgreSQL', {
       await assertDatabaseRejects(
         'UPDATE tenant_owners SET account_id=$2 WHERE tenant_id=$1',
         [tenantId, otherAccountId],
+      );
+      await assertDatabaseRejects(
+        `UPDATE staff_outlet_memberships
+         SET tenant_id=$4, outlet_id=$5, account_id=$6, role='manager'
+         WHERE tenant_id=$1 AND outlet_id=$2 AND account_id=$3`,
+        [tenantId, firstOutletId, ownerAccountId, secondTenantId, otherTenantOutletId, otherTenantAccountId],
       );
       await assertDatabaseRejects(
         `DELETE FROM staff_outlet_memberships

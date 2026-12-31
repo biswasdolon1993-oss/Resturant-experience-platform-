@@ -110,7 +110,7 @@ export class PostgresConsumerEventRepository {
          LIMIT 1`,
         [consumerName, eventId],
       );
-      if (duplicateResult.rowCount > 0) {
+      if ((duplicateResult.rowCount ?? duplicateResult.rows.length) > 0) {
         return Object.freeze({ status: 'DUPLICATE', sequence: aggregateSequence });
       }
 

@@ -42,7 +42,7 @@ export interface StaffPolicyEvaluator {
     readonly tenantId: string;
     readonly outletId: string;
     readonly deviceEvidence: unknown;
-  }): Promise<PolicyVerificationStatus>;
+  }): Promise<PolicyVerificationStatus | 'UNVERIFIED' | 'UNAVAILABLE'>;
   verifyNetwork(input: {
     readonly accountId: string;
     readonly tenantId: string;

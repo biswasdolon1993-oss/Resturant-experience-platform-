@@ -4,6 +4,43 @@
 
 BEGIN;
 
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT tenant_id
+    FROM staff_outlet_memberships
+    WHERE role = 'owner' AND status = 'ACTIVE'
+    GROUP BY tenant_id
+    HAVING COUNT(DISTINCT account_id) > 1
+  ) THEN
+    RAISE EXCEPTION
+      'Cannot establish tenant-level ownership: a tenant has multiple active Owner accounts. Resolve ownership explicitly before applying migration 0020.';
+  END IF;
+
+  IF EXISTS (
+    WITH canonical_owners AS (
+      SELECT tenant_id, min(account_id::text)::uuid AS account_id
+      FROM staff_outlet_memberships
+      WHERE role = 'owner' AND status = 'ACTIVE'
+      GROUP BY tenant_id
+    )
+    SELECT 1
+    FROM canonical_owners owner
+    INNER JOIN staff_outlet_memberships membership
+      ON membership.tenant_id = owner.tenant_id
+     AND membership.account_id = owner.account_id
+    WHERE membership.status <> 'ACTIVE'
+  ) THEN
+    RAISE EXCEPTION
+      'Cannot establish tenant-level ownership: a current Owner has a suspended or removed outlet membership. Resolve the membership explicitly before applying migration 0020.';
+  END IF;
+END;
+$-- Migration: 0020_tenant_level_owner
+-- Enforces one immutable initial Owner identity per tenant and grants that
+-- Owner an outlet membership for every current and future outlet.
+
+BEGIN;
+
 DO $
 BEGIN
   IF EXISTS (

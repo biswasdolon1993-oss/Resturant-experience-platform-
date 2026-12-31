@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { generateKeyPairSync, sign as signBytes } from 'node:crypto';
 import { verifyProviderIdToken } from './provider-id-token.ts';
+import type { KeyObject } from 'node:crypto';
 
-function jwt(privateKey:ReturnType<typeof generateKeyPairSync>['privateKey'],claims:Record<string,unknown>,kid:string):string{
+function jwt(privateKey:KeyObject,claims:Record<string,unknown>,kid:string):string{
   const header=Buffer.from(JSON.stringify({alg:'RS256',kid,typ:'JWT'})).toString('base64url');
   const payload=Buffer.from(JSON.stringify(claims)).toString('base64url');
   const input=header+'.'+payload;

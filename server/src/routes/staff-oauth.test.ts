@@ -110,7 +110,7 @@ test('authenticated account-link start binds the existing account into signed st
     const state=location.searchParams.get('state');
     const cookie=String(response.headers['set-cookie']).match(/__Host-vyora_oauth_state=([^;]+)/)?.[1];
     assert.ok(state&&cookie);
-    const transaction=openOAuthTransaction(cookie,state,environment.oauthStateSecret);
+    const transaction=openOAuthTransaction(cookie,state,environment.oauthStateSecret,Date.now());
     assert.equal(transaction?.linkAccountId,accountId);
     assert.equal(transaction?.provider,'APPLE');
   }finally{await app.close();}

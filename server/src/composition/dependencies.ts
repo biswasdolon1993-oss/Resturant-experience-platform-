@@ -9,6 +9,9 @@ import { PostgresOrderRepository } from '../../../src/infrastructure/postgres/or
 import { PostgresStaffCredentialRepository } from '../../../src/infrastructure/postgres/staff-credential-repository.ts';
 import { PostgresStaffSessionRepository } from '../../../src/infrastructure/postgres/staff-session-repository.ts';
 import { PostgresStaffAuthIdentityRepository } from '../../../src/infrastructure/postgres/staff-auth-identity-repository.ts';
+import { PostgresStaffIdRegistryRepository } from '../../../src/infrastructure/postgres/staff-id-registry-repository.ts';
+import { NativeStaffIdRegistryCrypto } from '../../../src/infrastructure/staff-id-registry-crypto.ts';
+import { createStaffIdRegistryService } from '../../../src/staff-identity/staff-id-registry.ts';
 import { NativeJwksOAuthProviderVerifier } from '../auth/oauth-provider-verifier.ts';
 import { NativeOAuthAuthorizationCodeExchanger } from '../auth/oauth-code-exchanger.ts';
 import type { OAuthAuthorizationCodeExchanger } from '../auth/oauth-code-exchanger.ts';
@@ -58,6 +61,7 @@ export interface ApiDependencies {
   readonly staffAuthentication?: ReturnType<typeof createStaffAuthenticationService>;
   readonly staffOAuthAuthentication?: ReturnType<typeof createStaffOAuthAuthentication>;
   readonly staffOAuthIdentities?: PostgresStaffAuthIdentityRepository;
+  readonly staffIdRegistry?: ReturnType<typeof createStaffIdRegistryService>;
   readonly oauthProviderVerifier?: OAuthProviderVerifier;
   readonly oauthCodeExchanger?: OAuthAuthorizationCodeExchanger;
   readonly staffContextResolver?: ReturnType<typeof createStaffContextResolver>;
@@ -153,6 +157,11 @@ export async function createApiDependencies(environment: ApiEnvironment): Promis
       sessions,
     });
     const staffOAuthIdentities = new PostgresStaffAuthIdentityRepository(database);
+    const staffIdRegistry = createStaffIdRegistryService({
+      repository: new PostgresStaffIdRegistryRepository(database),
+      crypto: new NativeStaffIdRegistryCrypto(environment.staffIdHmacSecret),
+      fingerprintKeyVersion: 1,
+    });
     const staffOAuthAuthentication = createStaffOAuthAuthentication({
       identities: staffOAuthIdentities,
       sessions,
@@ -183,7 +192,7 @@ export async function createApiDependencies(environment: ApiEnvironment): Promis
     let closePromise: Promise<void> | undefined;
     return Object.freeze({
       database, guestSessions, guestSessionInitialization, catalog, ordering,
-      staffAuthentication, staffOAuthAuthentication, staffOAuthIdentities, oauthProviderVerifier, oauthCodeExchanger, staffContextResolver, assistance, waiterTasks, floor, floorMap, managerDashboard, centralAiManager, rateLimiter,
+      staffAuthentication, staffOAuthAuthentication, staffOAuthIdentities, staffIdRegistry, oauthProviderVerifier, oauthCodeExchanger, staffContextResolver, assistance, waiterTasks, floor, floorMap, managerDashboard, centralAiManager, rateLimiter,
       kitchenTickets: new PostgresKitchenTicketRepository(),
       kitchenAssignments: new PostgresKitchenStationAssignmentRepository(database),
       outboxRelay,

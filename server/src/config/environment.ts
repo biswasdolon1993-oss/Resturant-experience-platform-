@@ -47,7 +47,8 @@ const environmentSchema = z.object({
       context.addIssue({ code: 'custom', path: [field], message: 'OAuth callback must be a valid URL.' });
       continue;
     }
-    if (parsed.username || parsed.password || parsed.hash ||
+    const expectedPath = field === 'GOOGLE_OAUTH_REDIRECT_URI' ? '/api/v1/staff/oauth/google/callback' : '/api/v1/staff/oauth/apple/callback';
+    if (parsed.pathname !== expectedPath || parsed.search || parsed.username || parsed.password || parsed.hash ||
         (value.NODE_ENV === 'production' && parsed.protocol !== 'https:') ||
         (field === 'APPLE_REDIRECT_URI' && (parsed.protocol !== 'https:' || isIP(parsed.hostname) !== 0 || parsed.hostname === 'localhost')) ||
         (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && parsed.hostname === 'localhost'))) {

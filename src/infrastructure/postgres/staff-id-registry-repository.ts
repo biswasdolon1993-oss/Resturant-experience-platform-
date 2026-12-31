@@ -75,6 +75,22 @@ export class PostgresStaffIdRegistryRepository implements StaffIdRegistryReposit
           [input.tenantId],
         );
         if (owner.rows.length !== 0) return false;
+        // Expired, unredeemed Owner Activation records must not permanently
+        // block a replacement activation. Expiry and its audit event are atomic.
+        await transaction.query(
+          `WITH expired AS (
+             UPDATE staff_id_registry
+             SET status='EXPIRED'
+             WHERE tenant_id=$1 AND invitation_kind='OWNER_ACTIVATION'
+               AND status IN ('ISSUED', 'DISTRIBUTED') AND expires_at <= now()
+             RETURNING registry_id, tenant_id, outlet_id
+           )
+           INSERT INTO staff_id_registry_events
+             (registry_id, tenant_id, outlet_id, event_type)
+           SELECT registry_id, tenant_id, outlet_id, 'EXPIRED'
+           FROM expired`,
+          [input.tenantId],
+        );
         const pendingActivation = await transaction.query(
           `SELECT registry_id FROM staff_id_registry
            WHERE tenant_id=$1 AND invitation_kind='OWNER_ACTIVATION'

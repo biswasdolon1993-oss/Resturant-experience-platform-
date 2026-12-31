@@ -118,7 +118,7 @@ export async function buildApiApp(options: BuildApiAppOptions): Promise<FastifyI
   await registerGuestRoutes(app, options.dependencies, options.environment.guestSessionSigningSecret);
   await registerOrderRoutes(app, options.dependencies, options.environment.guestSessionSigningSecret);
   await registerStaffAuthenticationRoutes(app, options.dependencies, options.environment);
-  await registerStaffOAuthRoutes(app, options.dependencies, options.environment as ApiEnvironment);
+  await registerStaffOAuthRoutes(app, options.dependencies, options.environment);
   await registerAssistanceRoutes(app, options.dependencies, options.environment.guestSessionSigningSecret, options.environment);
   await registerWaiterRoutes(app, options.dependencies, options.environment);
   await registerKitchenRoutes(app, options.dependencies, options.environment);

@@ -13,6 +13,7 @@ function dependencies(databaseQuery: () => Promise<unknown> = async () => ({})):
     guestSessionInitialization: {} as ApiDependencies['guestSessionInitialization'],
     catalog: {} as ApiDependencies['catalog'],
     ordering: {} as ApiDependencies['ordering'],
+    outboxRelay: {} as ApiDependencies['outboxRelay'],
     async close() { isClosed = true; },
   };
   return { value, closed: () => isClosed };

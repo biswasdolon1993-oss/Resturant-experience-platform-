@@ -6,11 +6,13 @@ export interface OAuthTransaction {
   readonly codeVerifier: string;
   readonly codeChallenge: string;
   readonly expiresAt: number;
+  readonly linkAccountId?: string;
 }
 
 export interface VerifiedOAuthTransaction {
   readonly nonce: string;
   readonly codeVerifier: string;
+  readonly linkAccountId?: string;
 }
 
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -25,13 +27,14 @@ function validSecret(secret: unknown): secret is string {
 }
 
 /** Creates one short-lived, PKCE-bound OIDC transaction for a single browser redirect. */
-export function createOAuthTransaction(now = Date.now()): OAuthTransaction {
+export function createOAuthTransaction(now = Date.now(), linkAccountId?: string): OAuthTransaction {
   if (!Number.isSafeInteger(now) || now < 0) throw new TypeError('Invalid OAuth clock.');
   const state = randomBytes(32).toString('base64url');
   const nonce = randomBytes(32).toString('base64url');
   const codeVerifier = randomBytes(32).toString('base64url');
   const codeChallenge = createHash('sha256').update(codeVerifier, 'ascii').digest('base64url');
-  return Object.freeze({ state, nonce, codeVerifier, codeChallenge, expiresAt: now + MAX_AGE_MS });
+  if (linkAccountId !== undefined && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(linkAccountId)) throw new TypeError('Invalid OAuth link account.');
+  return Object.freeze({ state, nonce, codeVerifier, codeChallenge, expiresAt: now + MAX_AGE_MS, ...(linkAccountId ? { linkAccountId } : {}) });
 }
 
 /** Signs the transaction for an HttpOnly, Secure, SameSite=Lax browser cookie. */
@@ -48,6 +51,7 @@ export function sealOAuthTransaction(transaction: OAuthTransaction, secret: stri
     codeVerifier: transaction.codeVerifier,
     codeChallenge: transaction.codeChallenge,
     expiresAt: transaction.expiresAt,
+    ...(transaction.linkAccountId ? { linkAccountId: transaction.linkAccountId } : {}),
   })).toString('base64url');
   return payload + '.' + mac(payload, secret).toString('base64url');
 }
@@ -76,7 +80,8 @@ export function openOAuthTransaction(
         (raw.expiresAt as number) > now + MAX_AGE_MS + 30_000) return null;
     const calculated = createHash('sha256').update(raw.codeVerifier, 'ascii').digest('base64url');
     if (calculated !== raw.codeChallenge) return null;
-    return Object.freeze({ nonce: raw.nonce, codeVerifier: raw.codeVerifier });
+    if (raw.linkAccountId !== undefined && (typeof raw.linkAccountId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(raw.linkAccountId))) return null;
+    return Object.freeze({ nonce: raw.nonce, codeVerifier: raw.codeVerifier, ...(typeof raw.linkAccountId === 'string' ? { linkAccountId: raw.linkAccountId } : {}) });
   } catch {
     return null;
   }

@@ -8,6 +8,8 @@ import { PostgresCatalogRepository } from '../../../src/infrastructure/postgres/
 import { PostgresOrderRepository } from '../../../src/infrastructure/postgres/order-repository.ts';
 import { PostgresStaffCredentialRepository } from '../../../src/infrastructure/postgres/staff-credential-repository.ts';
 import { PostgresStaffSessionRepository } from '../../../src/infrastructure/postgres/staff-session-repository.ts';
+import { PostgresStaffAuthIdentityRepository } from '../../../src/infrastructure/postgres/staff-auth-identity-repository.ts';
+import { createStaffOAuthAuthentication } from '../../../src/shared-kernel/staff-oauth-authentication.ts';
 import { PostgresStaffContextRepository } from '../../../src/infrastructure/postgres/staff-context-repository.ts';
 import { PostgresAssistanceRepository } from '../../../src/infrastructure/postgres/assistance-repository.ts';
 import { PostgresWaiterTaskRepository } from '../../../src/infrastructure/postgres/waiter-task-repository.ts';
@@ -50,6 +52,7 @@ export interface ApiDependencies {
   readonly catalog: CatalogService;
   readonly ordering: OrderingService;
   readonly staffAuthentication?: ReturnType<typeof createStaffAuthenticationService>;
+  readonly staffOAuthAuthentication?: ReturnType<typeof createStaffOAuthAuthentication>;
   readonly staffContextResolver?: ReturnType<typeof createStaffContextResolver>;
   readonly assistance?: AssistanceService;
   readonly waiterTasks?: WaiterTaskService;
@@ -142,6 +145,10 @@ export async function createApiDependencies(environment: ApiEnvironment): Promis
       credentials: credentialAuthenticator,
       sessions,
     });
+    const staffOAuthAuthentication = createStaffOAuthAuthentication({
+      identities: new PostgresStaffAuthIdentityRepository(database),
+      sessions,
+    });
     const staffContextRepository = new PostgresStaffContextRepository(database);
     const deviceVerificationMode = environment.deviceVerificationMode ?? (environment.nodeEnv === 'production' ? 'required' : 'disabled');
     const networkVerificationMode = environment.networkVerificationMode ?? (environment.nodeEnv === 'production' ? 'required' : 'disabled');
@@ -166,7 +173,7 @@ export async function createApiDependencies(environment: ApiEnvironment): Promis
     let closePromise: Promise<void> | undefined;
     return Object.freeze({
       database, guestSessions, guestSessionInitialization, catalog, ordering,
-      staffAuthentication, staffContextResolver, assistance, waiterTasks, floor, floorMap, managerDashboard, centralAiManager, rateLimiter,
+      staffAuthentication, staffOAuthAuthentication, staffContextResolver, assistance, waiterTasks, floor, floorMap, managerDashboard, centralAiManager, rateLimiter,
       kitchenTickets: new PostgresKitchenTicketRepository(),
       kitchenAssignments: new PostgresKitchenStationAssignmentRepository(database),
       outboxRelay,

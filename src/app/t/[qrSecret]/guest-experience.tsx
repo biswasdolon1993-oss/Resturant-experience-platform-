@@ -55,6 +55,22 @@ export default function GuestExperience({ qrSecret }: { qrSecret: string }) {
   }, []);
 
   useEffect(() => {
+    if (!session) return;
+    const timer = window.setInterval(async () => {
+      try {
+        const renewed = await apiRequest<GuestSession>('/api/v1/guest/sessions/initialize', {
+          method: 'POST', body: { qrSecret },
+        });
+        saveGuestSession(renewed);
+        setSession(renewed);
+      } catch {
+        setError('Your table session could not be renewed. Please scan the table QR code again.');
+      }
+    }, 4 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [session?.serviceUnitSessionId, qrSecret]);
+
+  useEffect(() => {
     if (!order || order.status !== 'SUBMITTED' || !session) return;
     const timer = window.setInterval(() => {
       void refreshOrder(order.orderId, session.token).catch(() => undefined);

@@ -8,6 +8,8 @@ const environmentSchema = z.object({
   DATABASE_URL: z.string().trim().min(1, 'DATABASE_URL is required.'),
   GUEST_SESSION_SIGNING_SECRET: z.string().refine((value) => Buffer.byteLength(value, 'utf8') >= 32, 'GUEST_SESSION_SIGNING_SECRET must contain at least 32 bytes.'),
   STAFF_WEB_ORIGINS: z.string().default('http://localhost:3000'),
+  DEVICE_VERIFICATION_MODE: z.enum(['disabled', 'required']).optional(),
+  NETWORK_VERIFICATION_MODE: z.enum(['disabled', 'required']).optional(),
 }).superRefine((value, context) => {
   const origins = value.STAFF_WEB_ORIGINS.split(',').map((origin) => origin.trim()).filter(Boolean);
   if (origins.length === 0) {
@@ -35,6 +37,8 @@ export interface ApiEnvironment {
   readonly databaseUrl: string;
   readonly guestSessionSigningSecret: string;
   readonly staffWebOrigins: readonly string[];
+  readonly deviceVerificationMode: 'disabled' | 'required';
+  readonly networkVerificationMode: 'disabled' | 'required';
 }
 
 /** Reads and validates API process configuration without exposing secret values. */
@@ -53,5 +57,7 @@ export function loadApiEnvironment(source: NodeJS.ProcessEnv = process.env): Api
     databaseUrl: parsed.data.DATABASE_URL,
     guestSessionSigningSecret: parsed.data.GUEST_SESSION_SIGNING_SECRET,
     staffWebOrigins: Object.freeze(parsed.data.STAFF_WEB_ORIGINS.split(',').map((origin) => origin.trim()).filter(Boolean)),
+    deviceVerificationMode: parsed.data.DEVICE_VERIFICATION_MODE ?? (parsed.data.NODE_ENV === 'production' ? 'required' : 'disabled'),
+    networkVerificationMode: parsed.data.NETWORK_VERIFICATION_MODE ?? (parsed.data.NODE_ENV === 'production' ? 'required' : 'disabled'),
   });
 }

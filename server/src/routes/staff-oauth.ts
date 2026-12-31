@@ -75,7 +75,7 @@ export async function registerStaffOAuthRoutes(
     }else if(query.intent!==undefined){
       return reply.code(400).send({code:'INVALID_REQUEST',message:'OAuth intent is invalid.'});
     }
-    const transaction=createOAuthTransaction(Date.now(),linkAccountId);
+    const transaction=createOAuthTransaction(Date.now(),linkAccountId,config.provider);
     const sealed=sealOAuthTransaction(transaction,environment.oauthStateSecret);
     setStateCookie(reply,sealed,providerName);
     const url=buildProviderAuthorizationUrl({
@@ -96,7 +96,7 @@ export async function registerStaffOAuthRoutes(
     const sealed=cookie(request,STATE_COOKIE);
     const transaction=openOAuthTransaction(sealed,state,environment.oauthStateSecret);
     clearStateCookie(reply,providerName);
-    if(!transaction||typeof code!=='string'||code.length<1||code.length>4096){
+    if(!transaction||transaction.provider!==config.provider||typeof code!=='string'||code.length<1||code.length>4096){
       return reply.code(302).header('Location',frontendRedirect(environment,'failed',providerName)).send();
     }
     try{

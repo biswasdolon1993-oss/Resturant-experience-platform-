@@ -28,6 +28,13 @@ function validSecret(secret: unknown): secret is string {
   return typeof secret === 'string' && Buffer.byteLength(secret, 'utf8') >= 32;
 }
 
+/** Rejects alternate Base64URL spellings that decode to the same bytes. */
+function decodeCanonicalBase64Url(value: string): Buffer | null {
+  if (!/^[A-Za-z0-9_-]+$/.test(value)) return null;
+  const decoded = Buffer.from(value, 'base64url');
+  return decoded.length > 0 && decoded.toString('base64url') === value ? decoded : null;
+}
+
 /** Creates one short-lived OIDC transaction; Google additionally uses its PKCE verifier. */
 export function createOAuthTransaction(now = Date.now(), linkAccountId?: string, provider?: 'GOOGLE' | 'APPLE'): OAuthTransaction {
   if (!Number.isSafeInteger(now) || now < 0) throw new TypeError('Invalid OAuth clock.');
@@ -72,13 +79,15 @@ export function openOAuthTransaction(
   if (!validSecret(secret) || typeof sealed !== 'string' || typeof returnedState !== 'string' ||
       !TOKEN.test(returnedState) || !Number.isSafeInteger(now) || now < 0) return null;
   const parts = sealed.split('.');
-  if (parts.length !== 2 || !/^[A-Za-z0-9_-]+$/.test(parts[0] ?? '') ||
-      !/^[A-Za-z0-9_-]{43}$/.test(parts[1] ?? '')) return null;
+  if (parts.length !== 2 || !/^[A-Za-z0-9_-]{43}$/.test(parts[1] ?? '')) return null;
+  const payloadBytes = decodeCanonicalBase64Url(parts[0] ?? '');
+  const supplied = decodeCanonicalBase64Url(parts[1] ?? '');
+  if (!payloadBytes || !supplied) return null;
+
   const expected = mac(parts[0]!, secret);
-  const supplied = Buffer.from(parts[1]!, 'base64url');
   if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) return null;
   try {
-    const raw = JSON.parse(Buffer.from(parts[0]!, 'base64url').toString('utf8')) as Record<string, unknown>;
+    const raw = JSON.parse(payloadBytes.toString('utf8')) as Record<string, unknown>;
     if (raw.state !== returnedState || typeof raw.nonce !== 'string' || !TOKEN.test(raw.nonce) ||
         typeof raw.codeVerifier !== 'string' || !TOKEN.test(raw.codeVerifier) ||
         typeof raw.codeChallenge !== 'string' || !TOKEN.test(raw.codeChallenge) ||

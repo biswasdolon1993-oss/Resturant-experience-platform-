@@ -1,0 +1,154 @@
+import type { QueryResultRow } from 'pg';
+import type { Database, SqlExecutor } from './database.ts';
+import type {
+  RegistryInvitationRecord,
+  StaffIdRegistryRepository,
+} from '../../staff-identity/staff-id-registry.ts';
+
+interface RegistryRow extends QueryResultRow {
+  registry_id: string;
+  tenant_id: string;
+  outlet_id: string;
+  invitation_kind: 'STAFF' | 'OWNER_ACTIVATION';
+  identifier_fingerprint: string;
+  fingerprint_key_version: number;
+  activation_secret_hash: string;
+  permitted_role: 'owner' | 'manager' | 'waiter' | 'kitchen';
+  status: 'ISSUED' | 'DISTRIBUTED' | 'REDEEMED' | 'REVOKED' | 'EXPIRED';
+  expires_at: Date | string;
+}
+
+function toDate(value: Date | string): Date {
+  const date = value instanceof Date ? new Date(value.getTime()) : new Date(value);
+  if (!Number.isFinite(date.getTime())) throw new Error('Registry returned an invalid expiry timestamp.');
+  return date;
+}
+
+function mapRecord(row: RegistryRow): RegistryInvitationRecord {
+  return Object.freeze({
+    registryId: row.registry_id,
+    tenantId: row.tenant_id,
+    outletId: row.outlet_id,
+    kind: row.invitation_kind,
+    identifierFingerprint: row.identifier_fingerprint,
+    fingerprintKeyVersion: Number(row.fingerprint_key_version),
+    activationSecretHash: row.activation_secret_hash,
+    permittedRole: row.permitted_role,
+    status: row.status,
+    expiresAt: toDate(row.expires_at),
+  });
+}
+
+/** PostgreSQL persistence for the privacy-preserving Staff ID registry. */
+export class PostgresStaffIdRegistryRepository implements StaffIdRegistryRepository {
+  private readonly database: Database;
+
+  constructor(database: Database) {
+    this.database = database;
+  }
+
+  async createInvitation(input: {
+    readonly tenantId: string;
+    readonly outletId: string;
+    readonly kind: 'STAFF' | 'OWNER_ACTIVATION';
+    readonly identifierFingerprint: string;
+    readonly fingerprintKeyVersion: number;
+    readonly activationSecretHash: string;
+    readonly permittedRole: 'owner' | 'manager' | 'waiter' | 'kitchen';
+    readonly expiresAt: Date;
+  }): Promise<boolean> {
+    return this.database.transaction(async (transaction: SqlExecutor) => {
+      const inserted = await transaction.query<Pick<RegistryRow, 'registry_id'>>(
+        `INSERT INTO staff_id_registry
+          (tenant_id, outlet_id, invitation_kind, identifier_fingerprint,
+           fingerprint_key_version, activation_secret_hash, permitted_role, expires_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+         ON CONFLICT (tenant_id, fingerprint_key_version, identifier_fingerprint) DO NOTHING
+         RETURNING registry_id`,
+        [input.tenantId, input.outletId, input.kind, input.identifierFingerprint,
+         input.fingerprintKeyVersion, input.activationSecretHash, input.permittedRole, input.expiresAt],
+      );
+      const row = inserted.rows[0];
+      if (!row) return false;
+      await transaction.query(
+        `INSERT INTO staff_id_registry_events
+          (registry_id, tenant_id, outlet_id, event_type)
+         VALUES ($1,$2,$3,'ISSUED')`,
+        [row.registry_id, input.tenantId, input.outletId],
+      );
+      return true;
+    });
+  }
+
+  async findInvitation(input: {
+    readonly tenantId: string;
+    readonly identifierFingerprint: string;
+    readonly fingerprintKeyVersion: number;
+  }): Promise<RegistryInvitationRecord | null> {
+    const result = await this.database.query<RegistryRow>(
+      `SELECT registry_id, tenant_id, outlet_id, invitation_kind,
+              identifier_fingerprint, fingerprint_key_version,
+              activation_secret_hash, permitted_role, status, expires_at
+       FROM staff_id_registry
+       WHERE tenant_id=$1 AND identifier_fingerprint=$2 AND fingerprint_key_version=$3
+       LIMIT 2`,
+      [input.tenantId, input.identifierFingerprint, input.fingerprintKeyVersion],
+    );
+    if (result.rows.length > 1) throw new Error('Staff ID registry fingerprint uniqueness invariant failed.');
+    return result.rows[0] ? mapRecord(result.rows[0]) : null;
+  }
+
+  async redeemOwnerActivation(input: {
+    readonly registryId: string;
+    readonly tenantId: string;
+    readonly outletId: string;
+    readonly accountId: string;
+    readonly at: Date;
+  }): Promise<boolean> {
+    return this.database.transaction(async (transaction: SqlExecutor) => {
+      const invitation = await transaction.query<Pick<RegistryRow,
+        'registry_id' | 'tenant_id' | 'outlet_id' | 'invitation_kind' | 'status' | 'expires_at'>>(
+        `SELECT registry_id, tenant_id, outlet_id, invitation_kind, status, expires_at
+         FROM staff_id_registry
+         WHERE registry_id=$1 AND tenant_id=$2 AND outlet_id=$3
+         FOR UPDATE`,
+        [input.registryId, input.tenantId, input.outletId],
+      );
+      const row = invitation.rows[0];
+      if (!row || row.invitation_kind !== 'OWNER_ACTIVATION' || row.status !== 'ISSUED' ||
+          toDate(row.expires_at).getTime() <= input.at.getTime()) return false;
+
+      const account = await transaction.query(
+        `SELECT account_id FROM staff_accounts
+         WHERE tenant_id=$1 AND account_id=$2 AND status='ACTIVE'
+         FOR UPDATE`,
+        [input.tenantId, input.accountId],
+      );
+      if (account.rows.length !== 1) return false;
+
+      await transaction.query(
+        `INSERT INTO staff_outlet_memberships
+          (tenant_id, outlet_id, account_id, role, status)
+         VALUES ($1,$2,$3,'owner','ACTIVE')`,
+        [input.tenantId, input.outletId, input.accountId],
+      );
+
+      const updated = await transaction.query(
+        `UPDATE staff_id_registry
+         SET status='REDEEMED', redeemed_account_id=$4, redeemed_at=$5
+         WHERE registry_id=$1 AND tenant_id=$2 AND outlet_id=$3 AND status='ISSUED'
+         RETURNING registry_id`,
+        [input.registryId, input.tenantId, input.outletId, input.accountId, input.at],
+      );
+      if (updated.rows.length !== 1) throw new Error('Owner activation redemption lost its locked registry row.');
+
+      await transaction.query(
+        `INSERT INTO staff_id_registry_events
+          (registry_id, tenant_id, outlet_id, event_type, actor_account_id)
+         VALUES ($1,$2,$3,'REDEEMED',$4)`,
+        [input.registryId, input.tenantId, input.outletId, input.accountId],
+      );
+      return true;
+    });
+  }
+}

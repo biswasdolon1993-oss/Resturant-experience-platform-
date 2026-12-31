@@ -35,7 +35,7 @@ export function createStaffOAuthAuthentication(dependencies: {
         throw new ApplicationError('INTERNAL', 'Social sign-in is temporarily unavailable.');
       }
       if (!identity) return null;
-      if (!identity.accountId || !Number.isSafeInteger(identity.credentialVersion) || identity.credentialVersion < 1) {
+      if (!identity.tenantId || !identity.accountId || !Number.isSafeInteger(identity.credentialVersion) || identity.credentialVersion < 1) {
         throw new ApplicationError('INTERNAL', 'Social sign-in is temporarily unavailable.');
       }
       let session: CreatedStaffSession;

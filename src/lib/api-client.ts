@@ -30,8 +30,12 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   if (options.body !== undefined) headers.set('Content-Type', 'application/json');
   if (options.guestToken) headers.set('Authorization', 'Bearer ' + options.guestToken);
   if (options.staff && options.method && options.method !== 'GET') {
-    const csrf = csrfCookie();
-    if (!csrf) throw new ApiError(403, 'CSRF_MISSING', 'Staff security token is missing. Refresh and try again.');
+    let csrf = csrfCookie();
+    if (!csrf) {
+      await apiRequest<{ csrfToken: string }>('/api/v1/staff/csrf', { staff: true });
+      csrf = csrfCookie();
+    }
+    if (!csrf) throw new ApiError(403, 'CSRF_MISSING', 'Staff security token could not be initialized.');
     headers.set('X-CSRF-Token', csrf);
   }
   if (options.idempotencyKey) headers.set('Idempotency-Key', options.idempotencyKey);

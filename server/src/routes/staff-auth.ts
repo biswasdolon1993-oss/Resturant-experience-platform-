@@ -59,6 +59,31 @@ export async function registerStaffAuthenticationRoutes(
     return {authenticated:true};
   });
 
+  app.get('/api/v1/staff/outlets',async(request,reply)=>{
+    setCors(request,reply,environment.staffWebOrigins);
+    reply.header('Cache-Control','no-store');
+    const token=readStaffSessionToken(request);
+    if(!token||!dependencies.staffAuthentication||!dependencies.database){
+      return reply.code(401).send({code:'UNAUTHENTICATED',message:'A valid staff session is required.'});
+    }
+    const principal=await dependencies.staffAuthentication.verify(token);
+    if(!principal) return reply.code(401).send({code:'UNAUTHENTICATED',message:'A valid staff session is required.'});
+    const result=await dependencies.database.query(
+      `SELECT m.tenant_id AS "tenantId",m.outlet_id AS "outletId",
+              t.display_name AS "tenantName",o.display_name AS "outletName",m.role
+       FROM staff_outlet_memberships m
+       INNER JOIN staff_accounts a
+         ON a.tenant_id=m.tenant_id AND a.account_id=m.account_id
+       INNER JOIN tenants t ON t.tenant_id=m.tenant_id
+       INNER JOIN outlets o ON o.tenant_id=m.tenant_id AND o.outlet_id=m.outlet_id
+       WHERE m.account_id=$1 AND m.status='ACTIVE' AND a.status='ACTIVE'
+         AND t.status='ACTIVE' AND o.status='ACTIVE'
+       ORDER BY t.display_name,o.display_name,m.outlet_id`,
+      [principal.accountId],
+    );
+    return {outlets:result.rows};
+  });
+
   app.get('/api/v1/staff/context',async(request,reply)=>{
     setCors(request,reply,environment.staffWebOrigins);
     reply.header('Cache-Control','no-store');

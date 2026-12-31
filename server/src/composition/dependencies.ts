@@ -131,8 +131,12 @@ export async function createApiDependencies(environment: ApiEnvironment): Promis
       bindings: staffContextRepository,
       shifts: staffContextRepository,
       policies: {
-        async verifyDevice() { return 'NOT_REQUIRED'; },
-        async verifyNetwork() { return 'NOT_REQUIRED'; },
+        async verifyDevice() {
+          return environment.deviceVerificationMode === 'disabled' ? 'NOT_REQUIRED' : 'UNAVAILABLE';
+        },
+        async verifyNetwork() {
+          return environment.networkVerificationMode === 'disabled' ? 'NOT_REQUIRED' : 'UNAVAILABLE';
+        },
       },
     });
     const guestSessionInitialization = new GuestSessionInitializationService(

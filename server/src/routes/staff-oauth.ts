@@ -54,7 +54,7 @@ function setStaffSession(reply:any,token:string,absoluteExpiresAt:number):void{
 export async function registerStaffOAuthRoutes(
   app:FastifyInstance,
   dependencies:ApiDependencies,
-  environment:ApiEnvironment,
+  environment:Pick<ApiEnvironment,'staffWebOrigins'|'oauthStateSecret'|'googleOAuth'|'appleOAuth'>,
 ):Promise<void>{
   const verifier=dependencies.oauthProviderVerifier??new NativeJwksOAuthProviderVerifier();
 

@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { ApplicationError } from '../shared-kernel/errors.ts';
 
 export type StaffInvitationRole = 'manager' | 'waiter' | 'kitchen';
@@ -115,7 +116,7 @@ export function createStaffIdRegistryService(dependencies: StaffIdRegistryDepend
       validateExpiry(input.expiresAt, issuedAt);
 
       for (let attempt = 0; attempt < 100; attempt += 1) {
-        const suffix = Math.floor(Math.random() * 100);
+        const suffix = randomInt(0, 100);
         const staffId = dependencies.crypto.createStaffIdentifier({ firstName, suffix });
         const identifierFingerprint = dependencies.crypto.fingerprint({ tenantId, identifier: staffId });
         const activationSecret = dependencies.crypto.createActivationSecret();

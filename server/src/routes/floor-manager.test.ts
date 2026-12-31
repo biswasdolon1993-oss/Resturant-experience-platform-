@@ -127,3 +127,46 @@ test('manager floor layout writes require CSRF and use optimistic versioning', a
     assert.equal(called, true);
   } finally { await app.close(); }
 });
+
+test('waiter cannot read the manager dashboard even with a permissive read adapter', async () => {
+  let dashboardRead = false;
+  const waiterContext = {
+    ...context,
+    role: 'waiter' as const,
+    permissions: ['floor:read:assigned'],
+  };
+  const resolver = {
+    beginRequestScope: () => ({}),
+    resolve: async () => waiterContext,
+    closeRequestScope: () => undefined,
+  };
+  const app = await buildApiApp({
+    environment,
+    dependencies: deps({
+      staffContextResolver: resolver as unknown as ApiDependencies['staffContextResolver'],
+      managerDashboard: {
+        async read() {
+          dashboardRead = true;
+          return {
+            capturedAt: new Date(),
+            floor: { activeGuestSessions: 0, configuredTables: 0 },
+            orders: { submittedOrders: 0, submittedLines: 0, preparingLines: 0, readyLines: 0, servedLines: 0 },
+            assistance: { open: 0, acknowledged: 0 },
+            waiterTasks: { open: 0, confirmed: 0 },
+          };
+        },
+      },
+    }),
+  });
+  try {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/v1/manager/dashboard',
+      headers: authHeaders(),
+    });
+    assert.equal(response.statusCode, 403);
+    assert.equal(dashboardRead, false);
+  } finally {
+    await app.close();
+  }
+});

@@ -22,6 +22,8 @@ export default function GuestExperience({ qrSecret }: { qrSecret: string }) {
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [instructions, setInstructions] = useState<Record<string, string>>({});
   const [cart, setCart] = useState<CartLine[]>([]);
+  const [draftOrderId, setDraftOrderId] = useState<string | null>(null);
+  const [draftLineCount, setDraftLineCount] = useState(0);
   const [order, setOrder] = useState<GuestOrder | null>(null);
   const [busy, setBusy] = useState(false);
   const [assistanceMessage, setAssistanceMessage] = useState('');
@@ -119,24 +121,28 @@ export default function GuestExperience({ qrSecret }: { qrSecret: string }) {
     if (!session || cart.length === 0 || busy) return;
     setBusy(true); setError('');
     try {
-      const draft = await apiRequest<GuestOrder>('/api/v1/orders', {
+      const draftId = draftOrderId ?? (await apiRequest<GuestOrder>('/api/v1/orders', {
         method: 'POST', guestToken: session.token, body: {},
-      });
-
-      for (const line of cart) {
-        await apiRequest<GuestOrder>('/api/v1/orders/' + draft.orderId + '/lines', {
+      })).orderId;
+      setDraftOrderId(draftId);
+      for (let index = draftLineCount; index < cart.length; index += 1) {
+        const line = cart[index]!;
+        await apiRequest<GuestOrder>('/api/v1/orders/' + draftId + '/lines', {
           method: 'POST', guestToken: session.token,
           body: {
             itemId: line.itemId, quantity: line.quantity,
             customizations: line.customizations, customerInstructions: line.instructions,
           },
         });
+        setDraftLineCount(index + 1);
       }
-      const submitted = await apiRequest<GuestOrder>('/api/v1/orders/' + draft.orderId + '/submit', {
+      const submitted = await apiRequest<GuestOrder>('/api/v1/orders/' + draftId + '/submit', {
         method: 'POST', guestToken: session.token,
       });
       setOrder(submitted);
       setCart([]);
+      setDraftOrderId(null);
+      setDraftLineCount(0);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Order could not be submitted. Your cart has been kept.');
     } finally {
@@ -179,15 +185,16 @@ export default function GuestExperience({ qrSecret }: { qrSecret: string }) {
                 {group.options.map(option => <label key={option.optionId}><input type="checkbox" checked={(selected[item.itemId + ':' + group.groupId] ?? []).includes(option.optionId)} onChange={() => toggleOption(item.itemId, group.groupId, option.optionId, group.maxSelections)} /><span>{option.name}</span><small>{option.priceDeltaMinorUnits ? (option.priceDeltaMinorUnits > 0 ? '+' : '') + formatMoney(option.priceDeltaMinorUnits) : 'Included'}</small></label>)}
               </fieldset>)}
               <label className="guest-instructions">Kitchen instructions <input value={instructions[item.itemId] ?? ''} maxLength={1000} onChange={event => setInstructions(current => ({ ...current, [item.itemId]: event.target.value }))} placeholder="Optional request" /></label>
-              <div className="guest-item-actions"><label>Qty <input type="number" min={1} max={99} value={quantities[item.itemId] ?? 1} onChange={event => setQuantities(current => ({ ...current, [item.itemId]: Math.max(1, Math.min(99, Number(event.target.value) || 1)) }))} /></label><button type="button" onClick={() => addToCart(item)}>Add to order</button></div>
+              <div className="guest-item-actions"><label>Qty <input type="number" min={1} max={99} value={quantities[item.itemId] ?? 1} onChange={event => setQuantities(current => ({ ...current, [item.itemId]: Math.max(1, Math.min(99, Number(event.target.value) || 1)) }))} /></label><button type="button" disabled={draftOrderId!==null} onClick={() => addToCart(item)}>Add to order</button></div>
             </article>)}
           </div></section>;
         })}
       </section>
       <aside className="guest-cart"><div className="guest-section-heading"><div><p className="eyebrow">YOUR SELECTION</p><h2>Order review</h2></div><strong>{cart.length} lines</strong></div>
-        {cart.length === 0 ? <p className="guest-muted">Your selection is empty. Add an item from the menu to begin.</p> : cart.map((line,index) => <div className="guest-cart-line" key={line.itemId + ':' + index}><span>{line.quantity} × {line.name}</span><strong>{formatMoney(line.estimatedUnitPrice * line.quantity)}</strong><button type="button" onClick={() => setCart(current => current.filter((_,i) => i !== index))}>Remove</button></div>)}
+        {cart.length === 0 ? <p className="guest-muted">Your selection is empty. Add an item from the menu to begin.</p> : cart.map((line,index) => <div className="guest-cart-line" key={line.itemId + ':' + index}><span>{line.quantity} × {line.name}</span><strong>{formatMoney(line.estimatedUnitPrice * line.quantity)}</strong><button type="button" disabled={draftOrderId!==null} onClick={() => setCart(current => current.filter((_,i) => i !== index))}>Remove</button></div>)}
         <div className="guest-cart-total"><span>Estimated total</span><strong>{formatMoney(cartTotal)}</strong></div>
         <button className="guest-primary-action" type="button" disabled={!cart.length || busy} onClick={() => void submitOrder()}>{busy ? 'Processing…' : 'Confirm and send order'}</button>
+        {draftOrderId&&<p className="guest-muted">Order preparation was interrupted. Retry to safely continue the same draft; avoid changing the cart until it completes.</p>}
         <p className="guest-muted">Final prices and availability are validated by the restaurant system before submission.</p>
       </aside>
       {order && <section className="guest-order-status"><p className="eyebrow gold">ORDER TRACKER</p><h2>Order in progress</h2><p>Reference {order.orderId.slice(0,8).toUpperCase()} · {order.status}</p><div className="guest-order-lines">{order.lines.map(line => <div key={line.lineId}><span>{line.quantity} × {line.item.name}</span><strong>{line.status.replaceAll('_',' ')}</strong></div>)}</div><p className="guest-muted">Status refreshes automatically while this page remains open.</p></section>}

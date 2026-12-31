@@ -31,9 +31,9 @@ function decodePart(value: string): Record<string, unknown> {
 }
 
 function audienceMatches(aud: unknown, azp: unknown, clientId: string): boolean {
-  if (typeof aud === 'string') return aud === clientId;
+  if (typeof aud === 'string') return aud === clientId && (azp === undefined || azp === clientId);
   if (!Array.isArray(aud) || aud.length === 0 || !aud.every(value => typeof value === 'string') || !aud.includes(clientId)) return false;
-  return aud.length === 1 ? true : azp === clientId;
+  return aud.length === 1 ? azp === undefined || azp === clientId : azp === clientId;
 }
 
 async function getKeys(provider: IdentityProvider, fetcher: FetchLike, now: number): Promise<readonly JsonWebKey[]> {
@@ -65,6 +65,7 @@ export async function verifyProviderIdToken(input: {
       !input.clientId || typeof input.expectedNonce !== 'string' || !input.expectedNonce) {
     throw new TypeError('Invalid provider token verification input.');
   }
+  if (typeof input.idToken !== 'string' || input.idToken.length > 16_384) throw new Error('Provider identity token is invalid.');
   const parts = input.idToken.split('.');
   if (parts.length !== 3 || parts.some(part => !part)) throw new Error('Provider identity token is invalid.');
   const header = decodePart(parts[0]!) as JwtHeader;
@@ -75,7 +76,8 @@ export async function verifyProviderIdToken(input: {
 
   const fetcher = input.fetcher ?? fetch;
   const keys = await getKeys(input.provider, fetcher, nowMs);
-  const jwk = keys.find(key => key.kid === header.kid && key.alg === config.algorithm && key.use === 'sig');
+  const jwk = keys.find(key => key.kid === header.kid && key.kty === 'RSA' &&
+    (key.alg === undefined || key.alg === config.algorithm) && (key.use === undefined || key.use === 'sig'));
   if (!jwk) {
     cache.delete(input.provider);
     throw new Error('Provider signing key was not found.');
@@ -87,7 +89,7 @@ export async function verifyProviderIdToken(input: {
   if (!validSignature) throw new Error('Provider identity token signature is invalid.');
 
   const nowSeconds = Math.floor(nowMs / 1000);
-  if (claims.iss !== config.issuer || !audienceMatches(claims.aud, claims.azp, input.clientId) ||
+  if (!(claims.iss === config.issuer || input.provider === 'GOOGLE' && claims.iss === 'accounts.google.com') || !audienceMatches(claims.aud, claims.azp, input.clientId) ||
       typeof claims.sub !== 'string' || claims.sub.length < 1 || claims.sub.length > 255 ||
       claims.nonce !== input.expectedNonce ||
       !Number.isSafeInteger(claims.exp) || (claims.exp as number) <= nowSeconds ||

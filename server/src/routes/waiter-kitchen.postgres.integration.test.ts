@@ -321,6 +321,19 @@ test('waiter and kitchen HTTP workflows against live PostgreSQL', {
       ]);
     });
 
+    await t.test('ready-order queue follows waiter floor assignment and manager outlet scope', async () => {
+      const waiterQueue = await app!.inject({
+        method: 'GET', url: '/api/v1/waiter/orders/ready', headers: waiter.headers,
+      });
+      assert.equal(waiterQueue.statusCode, 200, waiterQueue.body);
+      assert.deepEqual(waiterQueue.json<Array<{ orderId: string }>>().map(value => value.orderId), [orderA]);
+      const managerQueue = await app!.inject({
+        method: 'GET', url: '/api/v1/waiter/orders/ready', headers: manager.headers,
+      });
+      assert.equal(managerQueue.statusCode, 200, managerQueue.body);
+      assert.deepEqual(managerQueue.json<Array<{ orderId: string }>>().map(value => value.orderId).sort(), [orderA, orderB].sort());
+    });
+
     await t.test('waiter serving requires assigned table scope and is idempotent', async () => {
       const missingKey = await app!.inject({
         method: 'POST', url: '/api/v1/waiter/orders/' + orderA + '/lines/' + lineA + '/serve',
@@ -334,6 +347,11 @@ test('waiter and kitchen HTTP workflows against live PostgreSQL', {
       });
       assert.equal(served.statusCode, 200, served.body);
       assert.ok(served.json<{ lines: Array<{ lineId: string; status: string }> }>().lines.some((line) => line.lineId === lineA && line.status === 'SERVED'));
+      const remainingReady = await app!.inject({
+        method: 'GET', url: '/api/v1/waiter/orders/ready', headers: waiter.headers,
+      });
+      assert.equal(remainingReady.statusCode, 200, remainingReady.body);
+      assert.equal(remainingReady.json<Array<{ orderId: string }>>().some(value => value.orderId === orderA), false);
       const retry = await app!.inject({
         method: 'POST', url: '/api/v1/waiter/orders/' + orderA + '/lines/' + lineA + '/serve',
         headers: { ...waiter.mutationHeaders, 'idempotency-key': key },

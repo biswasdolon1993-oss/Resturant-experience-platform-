@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { apiRequest, initializeStaffCsrf, type StaffContext } from '../lib/api-client.ts';
 
 interface OutletChoice { tenantId: string; outletId: string; tenantName: string; outletName: string; role: string }
@@ -85,7 +85,7 @@ export default function StaffWorkspace() {
     return()=>{window.clearInterval(timer);window.clearInterval(csrfTimer);};
   },[context,refresh]);
 
-  async function login(event:React.FormEvent<HTMLFormElement>){
+  async function login(event:FormEvent<HTMLFormElement>){
     event.preventDefault();setLoading(true);setError('');
     try{
       await initializeStaffCsrf();

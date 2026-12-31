@@ -3,6 +3,7 @@ import test from 'node:test';
 import type { ApiDependencies } from './composition/dependencies.ts';
 import { buildApiApp } from './app.ts';
 import { ApplicationError } from '../../src/shared-kernel/errors.ts';
+import { SharedRateLimiter } from '../../src/security/rate-limits.ts';
 
 function dependencies(): { value: ApiDependencies; closed: () => boolean } {
   let isClosed = false;
@@ -60,6 +61,28 @@ test('unknown routes return the standard not-found response', async () => {
     const response = await app.inject({ method: 'GET', url: '/missing' });
     assert.equal(response.statusCode, 404);
     assert.deepEqual(response.json(), { code: 'NOT_FOUND', message: 'Route not found.' });
+  } finally {
+    await app.close();
+  }
+});
+
+test('shared rate limiter blocks over-limit API requests and returns Retry-After', async () => {
+  let count = 0;
+  const rateLimiter = new SharedRateLimiter({
+    async consume() {
+      count += 1;
+      return { allowed: count <= 1, retryAfterSeconds: 37 };
+    },
+  });
+  const deps = dependencies();
+  const app = await buildApiApp({ environment, dependencies: { ...deps.value, rateLimiter } });
+  try {
+    const first = await app.inject({ method: 'POST', url: '/api/v1/ai/order/suggest', payload: {} });
+    const second = await app.inject({ method: 'POST', url: '/api/v1/ai/order/suggest', payload: {} });
+    assert.equal(first.statusCode, 503);
+    assert.equal(second.statusCode, 429);
+    assert.equal(second.headers['retry-after'], '37');
+    assert.deepEqual(second.json(), { code: 'RATE_LIMITED', message: 'Too many requests. Try again later.' });
   } finally {
     await app.close();
   }

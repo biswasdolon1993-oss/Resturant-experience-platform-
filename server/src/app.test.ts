@@ -104,3 +104,27 @@ test('API responses include baseline security headers', async () => {
     await app.close();
   }
 });
+
+test('untrusted forwarded IP headers do not change the rate-limit identity', async () => {
+  let observedIdentity = '';
+  const rateLimiter = new SharedRateLimiter({
+    async consume(identity) {
+      observedIdentity = identity;
+      return { allowed: true, retryAfterSeconds: 0 };
+    },
+  }, 'test-only-secret-material-at-least-32-bytes');
+  const deps = dependencies();
+  const app = await buildApiApp({ environment, dependencies: { ...deps.value, rateLimiter } });
+  try {
+    await app.inject({
+      method: 'POST',
+      url: '/api/v1/guest/assistance',
+      headers: { 'x-forwarded-for': '203.0.113.77' },
+      payload: {},
+    });
+    assert.notEqual(observedIdentity, '203.0.113.77');
+    assert.equal(observedIdentity, '127.0.0.1');
+  } finally {
+    await app.close();
+  }
+});

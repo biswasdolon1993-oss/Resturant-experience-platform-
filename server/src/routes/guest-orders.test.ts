@@ -74,6 +74,7 @@ function dependencies(overrides: {
         return { categories: [], items: [] };
       },
     } as unknown as ApiDependencies['catalog'],
+    outboxRelay: { start() {}, async stop() {} } as unknown as ApiDependencies['outboxRelay'],
     ordering: {
       async createDraft(context: GuestContext, input: { customerInstructions?: string }) {
         return overrides.createDraft

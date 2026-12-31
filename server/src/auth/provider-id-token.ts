@@ -41,7 +41,9 @@ async function getKeys(provider: IdentityProvider, fetcher: FetchLike, now: numb
   if (!forceRefresh && existing && existing.expiresAt > now) return existing.keys;
   const response = await fetcher(CONFIG[provider].jwks, { method: 'GET', headers: { accept: 'application/json' }, signal: AbortSignal.timeout(5_000) });
   if (!response.ok) throw new Error('Provider signing keys are unavailable.');
-  const payload: unknown = await response.json();
+  const body = await response.text();
+  if (body.length > 65_536) throw new Error('Provider signing keys are too large.');
+  const payload: unknown = JSON.parse(body);
   if (!payload || typeof payload !== 'object' || !Array.isArray((payload as JwkSet).keys)) {
     throw new Error('Provider signing keys are invalid.');
   }

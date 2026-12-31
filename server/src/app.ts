@@ -12,6 +12,7 @@ import { registerWaiterRoutes } from './routes/waiter.ts';
 import { registerKitchenRoutes } from './routes/kitchen.ts';
 import { registerFloorManagerRoutes } from './routes/floor-manager.ts';
 import { registerAiRoutes } from './routes/ai.ts';
+import type { RateLimitPolicy } from '../../src/security/rate-limits.ts';
 
 export interface BuildApiAppOptions {
   readonly environment: Pick<ApiEnvironment, 'nodeEnv' | 'logLevel' | 'guestSessionSigningSecret' | 'staffWebOrigins'>;
@@ -27,7 +28,29 @@ export async function buildApiApp(options: BuildApiAppOptions): Promise<FastifyI
     requestTimeout: 30_000,
   });
 
+  const ratePolicies: readonly { matches: (method: string, path: string) => boolean; policy: RateLimitPolicy }[] = [
+    { matches: (method, path) => method === 'POST' && path === '/api/v1/staff/login',
+      policy: { key: 'staff-login', limit: 10, windowMs: 15 * 60 * 1000 } },
+    { matches: (method, path) => method === 'POST' && path === '/api/v1/guest/sessions/initialize',
+      policy: { key: 'guest-qr-initialize', limit: 20, windowMs: 15 * 60 * 1000 } },
+    { matches: (method, path) => method === 'POST' && path === '/api/v1/guest/assistance',
+      policy: { key: 'guest-assistance-create', limit: 20, windowMs: 60 * 1000 } },
+    { matches: (method, path) => method === 'POST' && /^\\/api\\/v1\\/orders(?:\\/|$)/.test(path),
+      policy: { key: 'guest-order-mutation', limit: 60, windowMs: 60 * 1000 } },
+    { matches: (method, path) => method === 'POST' && /^\\/api\\/v1\\/ai\\//.test(path),
+      policy: { key: 'ai-invocation', limit: 20, windowMs: 60 * 1000 } },
+  ];
+
   app.addHook('onRequest', async (request, reply) => {
+    const path = request.url.split('?', 1)[0] ?? request.url;
+    const match = ratePolicies.find(entry => entry.matches(request.method, path));
+    if (match && options.dependencies.rateLimiter) {
+      const decision = await options.dependencies.rateLimiter.consume(request.ip || 'unknown', match.policy);
+      if (!decision.allowed) {
+        reply.header('Retry-After', String(decision.retryAfterSeconds));
+        return reply.code(429).send({ code: 'RATE_LIMITED', message: 'Too many requests. Try again later.' });
+      }
+    }
     const origin = request.headers.origin;
     if (typeof origin === 'string' && options.environment.staffWebOrigins.includes(origin)) {
       reply.header('Access-Control-Allow-Origin', origin);

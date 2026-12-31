@@ -11,7 +11,7 @@ interface JwkSet { readonly keys: readonly JsonWebKey[] }
 interface JwtHeader { readonly alg?: unknown; readonly kid?: unknown; readonly typ?: unknown }
 interface JwtClaims {
   readonly iss?: unknown; readonly aud?: unknown; readonly exp?: unknown;
-  readonly iat?: unknown; readonly sub?: unknown; readonly nonce?: unknown;
+  readonly iat?: unknown; readonly nbf?: unknown; readonly sub?: unknown; readonly nonce?: unknown;
   readonly email?: unknown; readonly email_verified?: unknown;
 }
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
@@ -39,7 +39,7 @@ function audienceMatches(aud: unknown, azp: unknown, clientId: string): boolean 
 async function getKeys(provider: IdentityProvider, fetcher: FetchLike, now: number): Promise<readonly JsonWebKey[]> {
   const existing = cache.get(provider);
   if (existing && existing.expiresAt > now) return existing.keys;
-  const response = await fetcher(CONFIG[provider].jwks, { method: 'GET', headers: { accept: 'application/json' } });
+  const response = await fetcher(CONFIG[provider].jwks, { method: 'GET', headers: { accept: 'application/json' }, signal: AbortSignal.timeout(5_000) });
   if (!response.ok) throw new Error('Provider signing keys are unavailable.');
   const payload: unknown = await response.json();
   if (!payload || typeof payload !== 'object' || !Array.isArray((payload as JwkSet).keys)) {
@@ -90,15 +90,17 @@ export async function verifyProviderIdToken(input: {
 
   const nowSeconds = Math.floor(nowMs / 1000);
   if (!(claims.iss === config.issuer || input.provider === 'GOOGLE' && claims.iss === 'accounts.google.com') || !audienceMatches(claims.aud, claims.azp, input.clientId) ||
-      typeof claims.sub !== 'string' || claims.sub.length < 1 || claims.sub.length > 255 ||
+      typeof claims.sub !== 'string' || claims.sub.trim().length < 1 || claims.sub.length > 255 ||
+      (claims.nbf !== undefined && (!Number.isSafeInteger(claims.nbf) || (claims.nbf as number) > nowSeconds + MAX_FUTURE_SKEW_SECONDS)) ||
       claims.nonce !== input.expectedNonce ||
       !Number.isSafeInteger(claims.exp) || (claims.exp as number) <= nowSeconds ||
       !Number.isSafeInteger(claims.iat) || (claims.iat as number) > nowSeconds + MAX_FUTURE_SKEW_SECONDS ||
       nowSeconds - (claims.iat as number) > MAX_TOKEN_AGE_SECONDS) {
     throw new Error('Provider identity token claims are invalid.');
   }
-  const email = typeof claims.email === 'string' && claims.email.length <= 254
-    ? claims.email.trim().toLowerCase() : null;
+  const normalizedEmail = typeof claims.email === 'string' ? claims.email.trim().toLowerCase() : '';
+  const email = normalizedEmail.length >= 3 && normalizedEmail.length <= 254 && normalizedEmail.includes('@')
+    ? normalizedEmail : null;
   const emailVerified = claims.email_verified === true || claims.email_verified === 'true';
   return Object.freeze({
     provider: input.provider,

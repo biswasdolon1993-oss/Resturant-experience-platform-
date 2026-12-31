@@ -14,20 +14,6 @@ const loginSchema=z.object({
 }).strict();
 const SESSION_COOKIE='__Host-staff_session';
 const CSRF_COOKIE='__Host-staff_csrf';
-const attempts=new Map<string,{count:number;resetAt:number}>();
-const WINDOW_MS=15*60*1000;
-const MAX_ATTEMPTS=10;
-
-function rateLimited(request:FastifyRequest,now=Date.now()):boolean {
-  const key=request.ip||'unknown';
-  let bucket=attempts.get(key);
-  if(!bucket||bucket.resetAt<=now){bucket={count:0,resetAt:now+WINDOW_MS};attempts.set(key,bucket);}
-  bucket.count+=1;
-  if(attempts.size>10_000){
-    for(const [candidate,value] of attempts) if(value.resetAt<=now) attempts.delete(candidate);
-  }
-  return bucket.count>MAX_ATTEMPTS;
-}
 function setCors(request:FastifyRequest,reply:{header(name:string,value:string):unknown},origins:readonly string[]):void {
   const origin=request.headers.origin;
   if(typeof origin==='string'&&origins.includes(origin)){
@@ -58,9 +44,6 @@ export async function registerStaffAuthenticationRoutes(
     setCors(request,reply,environment.staffWebOrigins);
     if(!validateStaffCsrf(request,environment.staffWebOrigins)){
       return reply.code(403).send({code:'FORBIDDEN',message:'Request could not be verified.'});
-    }
-    if(rateLimited(request)){
-      return reply.code(429).send({code:'RATE_LIMITED',message:'Too many login attempts. Try again later.'});
     }
     const body=validateRequest(loginSchema,request.body);
     if(!dependencies.staffAuthentication){

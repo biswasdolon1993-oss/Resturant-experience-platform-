@@ -48,8 +48,6 @@ export async function buildApiApp(options: BuildApiAppOptions): Promise<FastifyI
             method: request.method,
             url: requestUrl,
             hostname: request.hostname,
-            remoteAddress: request.remoteAddress,
-            remotePort: request.remotePort,
           };
         },
       },

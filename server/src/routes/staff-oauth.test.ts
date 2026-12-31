@@ -184,3 +184,29 @@ test('verified Apple callback links only the account authenticated at OAuth star
     assert.doesNotMatch(String(callback.headers['set-cookie']),/__Host-staff_session=/);
   }finally{await app.close();}
 });
+
+test('verified but unlinked provider subject never creates a staff account or session',async()=>{
+  let loginCalls=0;
+  const deps=dependencies({
+    oauthCodeExchanger:{async exchange(){return {idToken:'offline-id-token'};}},
+    oauthProviderVerifier:{async verify(input:{provider:'GOOGLE'|'APPLE'}){return {
+      provider:input.provider,subject:'not-yet-linked-subject',email:'owner@example.test',emailVerified:true,
+    };}},
+    staffOAuthAuthentication:{async login(){loginCalls++;return null;}},
+  });
+  const app=await buildApiApp({environment,dependencies:deps});
+  try{
+    const start=await app.inject({method:'GET',url:'/api/v1/staff/oauth/google/start'});
+    const state=new URL(start.headers.location as string).searchParams.get('state');
+    const stateCookie=String(start.headers['set-cookie']).match(/__Host-vyora_oauth_state=([^;]+)/)?.[1];
+    if(!state||!stateCookie)throw new Error('OAuth start response omitted state.');
+    const callback=await app.inject({
+      method:'GET',url:'/api/v1/staff/oauth/google/callback?state='+state+'&code=unlinked-code',
+      headers:{cookie:'__Host-vyora_oauth_state='+stateCookie},
+    });
+    assert.equal(callback.statusCode,302);
+    assert.match(String(callback.headers.location),/oauth=not-linked/);
+    assert.equal(loginCalls,1);
+    assert.doesNotMatch(String(callback.headers['set-cookie']),/__Host-staff_session=/);
+  }finally{await app.close();}
+});

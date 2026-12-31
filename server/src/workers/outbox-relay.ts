@@ -1,5 +1,6 @@
 import { ApplicationError } from '../../../src/shared-kernel/errors.ts';
 import { KitchenOrderSubmittedConsumer } from '../../../src/infrastructure/postgres/kitchen-order-submitted-consumer.ts';
+import type { ConsumerProcessResult } from '../../../src/infrastructure/postgres/consumer-event-repository.ts';
 import { OrderingTicketStatusConsumer } from '../../../src/infrastructure/postgres/ordering-ticket-status-consumer.ts';
 import { PostgresOutboxRepository, type OutboxEvent } from '../../../src/infrastructure/postgres/outbox-repository.ts';
 
@@ -93,7 +94,7 @@ export class OutboxRelay {
   }
 
   private async dispatch(event: OutboxEvent): Promise<void> {
-    let result;
+    let result: ConsumerProcessResult;
     if (event.aggregateType === 'ORDER' && event.eventType === 'OrderSubmitted') {
       result = await this.kitchen.process(event);
     } else if (event.aggregateType === 'KITCHEN_TICKET' && event.eventType === 'TicketStatusChanged') {

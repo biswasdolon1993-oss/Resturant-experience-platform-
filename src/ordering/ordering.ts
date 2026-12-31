@@ -209,7 +209,7 @@ export class OrderingService {
     }
     if (serviceUnitIds.length === 0) return Object.freeze([]);
     if (!this.repository.listReadyForService) {
-      throw new ApplicationError('UNAVAILABLE', 'Ready order listing is unavailable.');
+      throw new ApplicationError('INTERNAL', 'Ready order listing is unavailable.');
     }
     return this.repository.listReadyForService({
       tenantId: context.tenantId,

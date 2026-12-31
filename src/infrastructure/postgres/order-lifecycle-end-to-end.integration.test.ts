@@ -182,7 +182,7 @@ test('PostgreSQL order lifecycle: kitchen events through waiter-confirmed servin
       ordering: new OrderingTicketStatusConsumer(new PostgresConsumerEventRepository(database)),
       scope: { tenantId, outletId },
     });
-    const submittedRelayResult = await relay.runOnce();
+    const submittedRelayResult = await relay.runOnce(new Date(Date.now() + 5_000));
     assert.equal(submittedRelayResult.delivered, 1);
     const ticketRows = await database.query<{ ticket_id: string }>(
       `SELECT ticket_id FROM kitchen_tickets
@@ -220,7 +220,7 @@ test('PostgreSQL order lifecycle: kitchen events through waiter-confirmed servin
           authorizedStationId === stationId,
       }));
 
-      const relayResult = await relay.runOnce();
+      const relayResult = await relay.runOnce(new Date(Date.now() + 5_000));
       assert.equal(relayResult.delivered, 1);
       assert.equal(relayResult.failed, 0);
     }

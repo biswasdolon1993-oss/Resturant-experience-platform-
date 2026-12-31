@@ -63,9 +63,9 @@ export async function buildApiApp(options: BuildApiAppOptions): Promise<FastifyI
       policy: { key: 'guest-qr-initialize', limit: 20, windowMs: 15 * 60 * 1000 } },
     { matches: (method, path) => method === 'POST' && path === '/api/v1/guest/assistance',
       policy: { key: 'guest-assistance-create', limit: 20, windowMs: 60 * 1000 } },
-    { matches: (method, path) => method === 'POST' && /^\\/api\\/v1\\/orders(?:\\/|$)/.test(path),
+    { matches: (method, path) => method === 'POST' && /^\/api\/v1\/orders(?:\/|$)/.test(path),
       policy: { key: 'guest-order-mutation', limit: 60, windowMs: 60 * 1000 } },
-    { matches: (method, path) => method === 'POST' && /^\\/api\\/v1\\/ai\\//.test(path),
+    { matches: (method, path) => method === 'POST' && /^\/api\/v1\/ai\//.test(path),
       policy: { key: 'ai-invocation', limit: 20, windowMs: 60 * 1000 } },
   ];
 

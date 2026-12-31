@@ -96,7 +96,9 @@ export async function exchangeProviderAuthorizationCode(input: {
     signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok) throw new Error('Provider authorization code could not be exchanged.');
-  const payload: unknown = await response.json();
+  const body = await response.text();
+  if (body.length > 65_536) throw new Error('Provider token response is too large.');
+  const payload: unknown = JSON.parse(body);
   if (!payload || typeof payload !== 'object' || typeof (payload as { id_token?: unknown }).id_token !== 'string' ||
       (payload as { id_token: string }).id_token.length < 1 || (payload as { id_token: string }).id_token.length > 16_384) {
     throw new Error('Provider token response is invalid.');

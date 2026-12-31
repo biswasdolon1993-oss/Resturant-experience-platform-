@@ -40,6 +40,20 @@ export async function buildApiApp(options: BuildApiAppOptions): Promise<FastifyI
         censor: '[REDACTED]',
       },
     },
+    serializers: {
+      req(request) {
+        const requestUrl = typeof request.url === 'string'
+          ? request.url.split('?', 1)[0]
+          : undefined;
+        return {
+          method: request.method,
+          url: requestUrl,
+          hostname: request.hostname,
+          remoteAddress: request.remoteAddress,
+          remotePort: request.remotePort,
+        };
+      },
+    },
     disableRequestLogging: options.environment.nodeEnv === 'test',
     bodyLimit: 1_048_576,
     requestTimeout: 30_000,

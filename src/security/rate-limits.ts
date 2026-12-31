@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 
 export interface RateLimitPolicy {
   readonly key: string;
@@ -16,12 +16,17 @@ export interface RateLimitCounter {
   prune?(olderThan: Date): Promise<void>;
 }
 
-/** Hashes the client identity and route policy before persistence; raw IPs are never stored. */
+/** Uses a keyed HMAC for client identity and route policy; raw IPs are never stored and bucket digests cannot be precomputed without the server secret. */
 export class SharedRateLimiter {
   private readonly counter: RateLimitCounter;
+  private readonly identityHashSecret: string;
   private callsSincePrune = 0;
 
-  constructor(counter: RateLimitCounter) { this.counter = counter; }
+  constructor(counter: RateLimitCounter, identityHashSecret: string) {
+    if (Buffer.byteLength(identityHashSecret, 'utf8') < 32) throw new TypeError('Rate-limit identity secret must contain at least 32 bytes.');
+    this.counter = counter;
+    this.identityHashSecret = identityHashSecret;
+  }
 
   async consume(identity: string, policy: RateLimitPolicy): Promise<RateLimitDecision> {
     if (!identity || !policy.key || !Number.isSafeInteger(policy.limit) || policy.limit < 1 ||

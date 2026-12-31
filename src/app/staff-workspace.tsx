@@ -171,7 +171,7 @@ export default function StaffWorkspace() {
     </main>;
   }
 
-  return <main className="staff-shell"><header className="staff-topbar"><div><p className="eyebrow gold">VYORA · OPERATIONS</p><h1>{context?context.role.replace('_',' '):'Choose your outlet'}</h1><p>{context?'Connected to verified operational records.':'Select an active outlet for this session.'}</p></div><button className="staff-logout" onClick={()=>void logout()}>Sign out</button></header>
+  return <main className="staff-shell"><header className="staff-topbar"><div><p className="eyebrow gold">VYORA · OPERATIONS</p><h1>{context?context.role.replace('_',' '):'Choose your outlet'}</h1><p>{context?'Connected to verified operational records.':'Select an active outlet for this session.'}</p></div><div className="staff-account-actions"><a className="staff-logout staff-link-provider" href={API_BASE_URL+'/api/v1/staff/oauth/google/start?intent=link'}>Link Google</a><button className="staff-logout" onClick={()=>void logout()}>Sign out</button></div></header>
     <section className="staff-outlet-select"><label>ACTIVE OUTLET<select value={outletId} onChange={event=>void selectOutlet(event.target.value)}><option value="">Select an outlet</option>{outlets.map(item=><option key={item.outletId} value={item.outletId}>{item.tenantName} · {item.outletName} · {item.role}</option>)}</select></label>{context&&<span className="staff-connected">SESSION VERIFIED · {context.role.toUpperCase()}</span>}</section>
     {error&&<p className="staff-error" role="alert">{error}</p>}{notice&&<p className="staff-notice" role="status">{notice}</p>}
     {!context?<p className="staff-empty">Select an outlet to load its operational workspace.</p>:<>

@@ -50,9 +50,9 @@ export class PostgresStaffAuthIdentityRepository {
     readonly emailVerified: boolean;
     readonly at: Date;
   }): Promise<void> {
-    if (!input.accountId || !['GOOGLE', 'APPLE'].includes(input.provider) || typeof input.emailVerified !== 'boolean' ||
+    if (typeof input.accountId !== 'string' || !input.accountId.trim() || !['GOOGLE', 'APPLE'].includes(input.provider) || typeof input.emailVerified !== 'boolean' ||
         typeof input.subject !== 'string' || !input.subject.trim() || input.subject.length > 255 ||
-        (input.email !== null && (input.email !== input.email.trim().toLowerCase() || input.email.length > 254)) ||
+        (input.email !== null && (typeof input.email !== 'string' || input.email !== input.email.trim().toLowerCase() || input.email.length < 3 || input.email.length > 254)) ||
         !(input.at instanceof Date) || !Number.isFinite(input.at.getTime())) {
       throw new TypeError('Invalid staff provider identity link.');
     }

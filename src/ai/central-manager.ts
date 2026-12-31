@@ -75,7 +75,7 @@ class OrderProposalAdapter implements AiAgentAdapter {
         kind: 'ORDER_CUSTOMIZATION',
         summary: 'Review suggested existing customization options for menu item ' + result.itemId + '.',
         reasonCode: result.suggestions[0].reasonCode,
-        evidence: ['Matched active options from the caller-provided menu snapshot.'],
+        evidence: result.suggestions.map(suggestion => 'Group ' + suggestion.groupId + ' -> option IDs ' + suggestion.optionIds.join(',') + ' (' + suggestion.reasonCode + ').'),
         targetId: result.itemId,
       },
     };

@@ -115,12 +115,12 @@ export function createStaffIdRegistryService(dependencies: StaffIdRegistryDepend
       const issuedAt = now();
       validateExpiry(input.expiresAt, issuedAt);
 
+      const activationSecret = dependencies.crypto.createActivationSecret();
+      const activationSecretHash = await dependencies.crypto.hashActivationSecret(activationSecret);
       for (let attempt = 0; attempt < 100; attempt += 1) {
         const suffix = randomInt(0, 100);
         const staffId = dependencies.crypto.createStaffIdentifier({ firstName, suffix });
         const identifierFingerprint = dependencies.crypto.fingerprint({ tenantId, identifier: staffId });
-        const activationSecret = dependencies.crypto.createActivationSecret();
-        const activationSecretHash = await dependencies.crypto.hashActivationSecret(activationSecret);
         const created = await dependencies.repository.createInvitation({
           tenantId, outletId, kind: 'STAFF', identifierFingerprint,
           fingerprintKeyVersion: dependencies.fingerprintKeyVersion,

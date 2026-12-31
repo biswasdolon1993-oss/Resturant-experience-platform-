@@ -73,7 +73,7 @@ test('shared rate limiter blocks over-limit API requests and returns Retry-After
       count += 1;
       return { allowed: count <= 1, retryAfterSeconds: 37 };
     },
-  });
+  }, 'test-only-secret-material-at-least-32-bytes');
   const deps = dependencies();
   const app = await buildApiApp({ environment, dependencies: { ...deps.value, rateLimiter } });
   try {

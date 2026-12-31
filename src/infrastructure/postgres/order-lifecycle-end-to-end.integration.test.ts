@@ -180,6 +180,7 @@ test('PostgreSQL order lifecycle: kitchen events through waiter-confirmed servin
         kitchens,
       ),
       ordering: new OrderingTicketStatusConsumer(new PostgresConsumerEventRepository(database)),
+      scope: { tenantId, outletId },
     });
     const submittedRelayResult = await relay.runOnce();
     assert.equal(submittedRelayResult.delivered, 1);

@@ -170,7 +170,7 @@ test('verified Apple callback links only the account authenticated at OAuth star
     });
     const state=new URL(start.headers.location as string).searchParams.get('state');
     const stateCookie=String(start.headers['set-cookie']).match(/__Host-vyora_oauth_state=([^;]+)/)?.[1];
-    assert.ok(state&&stateCookie);
+    if(!state||!stateCookie)throw new Error('OAuth start response omitted state.');
     const callback=await app.inject({
       method:'POST',url:'/api/v1/staff/oauth/apple/callback',
       headers:{'content-type':'application/x-www-form-urlencoded',cookie:'__Host-vyora_oauth_state='+stateCookie},

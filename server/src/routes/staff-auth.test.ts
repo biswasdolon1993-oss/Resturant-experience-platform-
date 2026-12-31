@@ -8,10 +8,14 @@ const token='S'.repeat(43);
 const environment={nodeEnv:'test' as const,logLevel:'silent' as const,
   guestSessionSigningSecret:'staff-auth-test-secret-material-at-least-32-bytes',
   staffWebOrigins:[origin]};
-function dependencies(overrides:{login?:()=>Promise<unknown>;logout?:()=>Promise<boolean>}={}):ApiDependencies{
+function dependencies(overrides:{login?:()=>Promise<unknown>;logout?:()=>Promise<boolean>;outlets?:readonly unknown[]}={}):ApiDependencies{
   let closed=false;
   return {
-    database:{} as ApiDependencies['database'],
+    database:{
+      async query(){
+        return {rows:[...(overrides.outlets??[])]};
+      },
+    } as unknown as ApiDependencies['database'],
     guestSessions:{} as ApiDependencies['guestSessions'],
     guestSessionInitialization:{} as ApiDependencies['guestSessionInitialization'],
     catalog:{} as ApiDependencies['catalog'],
@@ -95,5 +99,18 @@ test('staff logout validates CSRF and clears both browser cookies',async()=>{
     const values=Array.isArray(setCookie)?setCookie:[String(setCookie)];
     assert.equal(values.some(value=>value.includes('__Host-staff_session=')&&value.includes('Max-Age=0')),true);
     assert.equal(values.some(value=>value.includes('__Host-staff_csrf=')&&value.includes('Max-Age=0')),true);
+  }finally{await app.close();}
+});
+
+test('staff outlet choices require a valid session and return active membership records',async()=>{
+  const outlet={tenantId:'tenant-1',outletId:'outlet-1',tenantName:'Tenant',outletName:'Main outlet',role:'manager'};
+  const app=await buildApiApp({environment,dependencies:dependencies({outlets:[outlet]})});
+  try{
+    const denied=await app.inject({method:'GET',url:'/api/v1/staff/outlets'});
+    assert.equal(denied.statusCode,401);
+    const accepted=await app.inject({method:'GET',url:'/api/v1/staff/outlets',
+      headers:{origin,cookie:'__Host-staff_session='+token}});
+    assert.equal(accepted.statusCode,200);
+    assert.deepEqual(accepted.json(),{outlets:[outlet]});
   }finally{await app.close();}
 });

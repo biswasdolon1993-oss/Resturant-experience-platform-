@@ -9,9 +9,12 @@ import { PostgresOrderRepository } from './order-repository.ts';
 import { PostgresKitchenTicketRepository } from './kitchen-ticket-repository.ts';
 import { PostgresConsumerEventRepository } from './consumer-event-repository.ts';
 import { OrderingTicketStatusConsumer } from './ordering-ticket-status-consumer.ts';
+import { PostgresOutboxRepository } from './outbox-repository.ts';
+import { KitchenOrderSubmittedConsumer } from './kitchen-order-submitted-consumer.ts';
+import { OutboxRelay } from '../../../server/src/workers/outbox-relay.ts';
 import type { OrderLine, OrderScope } from '../../ordering/ordering.ts';
 import type { StaffContext } from '../../shared-kernel/request-context.ts';
-import type { OutboxEvent } from './outbox-repository.ts';
+
 
 const connectionString = process.env.TEST_DATABASE_URL;
 

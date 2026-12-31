@@ -34,6 +34,20 @@ BEGIN
     RAISE EXCEPTION
       'Cannot establish tenant-level ownership: a current Owner has a suspended or removed outlet membership. Resolve the membership explicitly before applying migration 0020.';
   END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM staff_outlet_memberships membership
+    INNER JOIN staff_accounts account
+      ON account.tenant_id = membership.tenant_id
+     AND account.account_id = membership.account_id
+    WHERE membership.role = 'owner'
+      AND membership.status = 'ACTIVE'
+      AND account.status <> 'ACTIVE'
+  ) THEN
+    RAISE EXCEPTION
+      'Cannot establish tenant-level ownership: an active Owner membership belongs to a suspended or disabled account. Resolve the account state explicitly before applying migration 0020.';
+  END IF;
 END;
 $$;
 

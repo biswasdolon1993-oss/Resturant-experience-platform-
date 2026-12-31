@@ -99,7 +99,7 @@ export async function buildApiApp(options: BuildApiAppOptions): Promise<FastifyI
   });
 
   registerApiErrorHandler(app);
-  await registerHealthRoutes(app);
+  await registerHealthRoutes(app, options.dependencies.database);
   await registerGuestRoutes(app, options.dependencies, options.environment.guestSessionSigningSecret);
   await registerOrderRoutes(app, options.dependencies, options.environment.guestSessionSigningSecret);
   await registerStaffAuthenticationRoutes(app, options.dependencies, options.environment);

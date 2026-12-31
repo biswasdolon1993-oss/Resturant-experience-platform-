@@ -7,11 +7,12 @@ export interface VerifiedProviderIdentity {
   readonly email: string | null;
   readonly emailVerified: boolean;
 }
-interface JwkSet { readonly keys: readonly JsonWebKey[] }
+interface ProviderJwk { readonly kty: string; readonly kid?: string; readonly use?: string; readonly alg?: string; readonly n?: string; readonly e?: string; readonly [key: string]: unknown }
+interface JwkSet { readonly keys: readonly ProviderJwk[] }
 interface JwtHeader { readonly alg?: unknown; readonly kid?: unknown; readonly typ?: unknown }
 interface JwtClaims {
   readonly iss?: unknown; readonly aud?: unknown; readonly exp?: unknown;
-  readonly iat?: unknown; readonly nbf?: unknown; readonly sub?: unknown; readonly nonce?: unknown;
+  readonly iat?: unknown; readonly nbf?: unknown; readonly sub?: unknown; readonly nonce?: unknown; readonly azp?: unknown;
   readonly email?: unknown; readonly email_verified?: unknown;
 }
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
@@ -36,7 +37,7 @@ function audienceMatches(aud: unknown, azp: unknown, clientId: string): boolean 
   return aud.length === 1 ? azp === undefined || azp === clientId : azp === clientId;
 }
 
-async function getKeys(provider: IdentityProvider, fetcher: FetchLike, now: number, forceRefresh = false): Promise<readonly JsonWebKey[]> {
+async function getKeys(provider: IdentityProvider, fetcher: FetchLike, now: number, forceRefresh = false): Promise<readonly ProviderJwk[]> {
   const existing = cache.get(provider);
   if (!forceRefresh && existing && existing.expiresAt > now) return existing.keys;
   const response = await fetcher(CONFIG[provider].jwks, { method: 'GET', headers: { accept: 'application/json' }, signal: AbortSignal.timeout(5_000) });
@@ -89,7 +90,7 @@ export async function verifyProviderIdToken(input: {
   }
   const signingInput = Buffer.from(parts[0] + '.' + parts[1], 'ascii');
   const signature = Buffer.from(parts[2]!, 'base64url');
-  const publicKey = createPublicKey({ key: jwk, format: 'jwk' });
+  const publicKey = createPublicKey({ key: jwk as never, format: 'jwk' });
   const validSignature = verifySignature('RSA-SHA256', signingInput, publicKey, signature);
   if (!validSignature) throw new Error('Provider identity token signature is invalid.');
 

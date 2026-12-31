@@ -14,7 +14,11 @@ interface IdentityRow {
 
 /** Database boundary for provider subjects. Provider email is never an account lookup key. */
 export class PostgresStaffAuthIdentityRepository {
-  constructor(private readonly database: Database) {}
+  private readonly database: Database;
+
+  constructor(database: Database) {
+    this.database = database;
+  }
 
   async findActiveAccount(provider: 'GOOGLE' | 'APPLE', subject: string): Promise<StaffAuthIdentity | null> {
     if (!['GOOGLE', 'APPLE'].includes(provider) || typeof subject !== 'string' || !subject.trim() || subject.length > 255) {

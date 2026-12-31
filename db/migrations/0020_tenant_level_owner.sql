@@ -81,39 +81,57 @@ DO UPDATE SET
   updated_at = now();
 
 CREATE OR REPLACE FUNCTION enforce_tenant_owner_membership()
-RETURNS TRIGGER AS $$
+RETURNS TRIGGER AS $
 DECLARE
-  owner_account UUID;
+  old_owner_account UUID;
+  new_owner_account UUID;
 BEGIN
-  SELECT account_id INTO owner_account
-  FROM tenant_owners
-  WHERE tenant_id = CASE WHEN TG_OP = 'DELETE' THEN OLD.tenant_id ELSE NEW.tenant_id END;
-
   IF TG_OP = 'DELETE' THEN
-    IF OLD.role = 'owner' AND owner_account = OLD.account_id THEN
+    SELECT account_id INTO old_owner_account
+    FROM tenant_owners
+    WHERE tenant_id = OLD.tenant_id;
+
+    IF old_owner_account = OLD.account_id THEN
       RAISE EXCEPTION 'The tenant Owner membership cannot be deleted outside an ownership transfer.';
     END IF;
     RETURN OLD;
   END IF;
 
+  IF TG_OP = 'UPDATE' THEN
+    -- Check the OLD tenant independently. Looking up only NEW.tenant_id lets a
+    -- caller move the canonical Owner membership into another tenant and demote it.
+    SELECT account_id INTO old_owner_account
+    FROM tenant_owners
+    WHERE tenant_id = OLD.tenant_id;
+
+    IF old_owner_account = OLD.account_id AND
+       (NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
+        OR NEW.outlet_id IS DISTINCT FROM OLD.outlet_id
+        OR NEW.account_id IS DISTINCT FROM OLD.account_id
+        OR NEW.role IS DISTINCT FROM 'owner'
+        OR NEW.status IS DISTINCT FROM 'ACTIVE') THEN
+      RAISE EXCEPTION 'The tenant Owner membership cannot be reassigned or demoted outside an ownership transfer.';
+    END IF;
+  END IF;
+
+  -- Validate the NEW tenant independently for inserts and updates.
+  SELECT account_id INTO new_owner_account
+  FROM tenant_owners
+  WHERE tenant_id = NEW.tenant_id;
+
   IF NEW.role = 'owner' AND NEW.status = 'ACTIVE' AND
-     (owner_account IS NULL OR owner_account <> NEW.account_id) THEN
+     (new_owner_account IS NULL OR new_owner_account <> NEW.account_id) THEN
     RAISE EXCEPTION 'Only the registered tenant Owner may hold an active Owner membership.';
   END IF;
 
-  IF owner_account IS NOT NULL AND NEW.account_id = owner_account AND
-     (NEW.role <> 'owner' OR NEW.status <> 'ACTIVE') THEN
+  IF new_owner_account IS NOT NULL AND NEW.account_id = new_owner_account AND
+     (NEW.role IS DISTINCT FROM 'owner' OR NEW.status IS DISTINCT FROM 'ACTIVE') THEN
     RAISE EXCEPTION 'The tenant Owner must retain an active Owner membership in every outlet.';
-  END IF;
-
-  IF TG_OP = 'UPDATE' AND OLD.role = 'owner' AND OLD.status = 'ACTIVE' AND OLD.account_id = owner_account AND
-     (NEW.account_id <> owner_account OR NEW.role <> 'owner' OR NEW.status <> 'ACTIVE') THEN
-    RAISE EXCEPTION 'The tenant Owner membership cannot be reassigned outside an ownership transfer.';
   END IF;
 
   RETURN NEW;
 END;
-$$ LANGUAGE plpgsql;
+$ LANGUAGE plpgsql;
 
 CREATE TRIGGER staff_outlet_memberships_tenant_owner_guard
   BEFORE INSERT OR UPDATE OR DELETE ON staff_outlet_memberships

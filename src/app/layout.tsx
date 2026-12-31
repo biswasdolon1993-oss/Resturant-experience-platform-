@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import './globals.css';
 import './guest.css';
+import './staff.css';
 
 export const metadata: Metadata = {
   title: 'Vyora | Hospitality Operations',

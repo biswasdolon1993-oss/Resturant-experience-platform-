@@ -124,7 +124,7 @@ test('claimDue locks due aggregate heads, skips locked rows and returns leased e
     assert.match(sql, /earlier\.status <> 'DELIVERED'/);
     assert.match(sql, /claim_token = gen_random_uuid\(\)/);
     assert.match(sql, /attempt_count = claimed\.attempt_count \+ 1/);
-    assert.deepEqual(values, [now.toISOString(), 5, new Date(now.getTime() + 45_000).toISOString()]);
+    assert.deepEqual(values, [now.toISOString(), 5, new Date(now.getTime() + 45_000).toISOString(), null, null]);
     return result([eventRow()]) as never;
   };
   const events = await repository(db).claimDue({ limit: 5, leaseDurationMs: 45_000, now });
@@ -132,6 +132,23 @@ test('claimDue locks due aggregate heads, skips locked rows and returns leased e
   assert.equal(events[0].claimToken, 'claim-a');
   assert.equal(events[0].attemptCount, 1);
   assert.equal(db.transactions.length, 1);
+});
+
+test('claimDue can restrict claims to one tenant and outlet', async () => {
+  const db = new FakeDatabase();
+  db.transactionHandler = (sql, values) => {
+    assert.match(sql, /event\.tenant_id = \$4/);
+    assert.match(sql, /event\.outlet_id = \$5/);
+    assert.deepEqual(values, [
+      now.toISOString(), 3, new Date(now.getTime() + 30_000).toISOString(),
+      'tenant-a', 'outlet-a',
+    ]);
+    return result([eventRow()]) as never;
+  };
+  const events = await repository(db).claimDue({
+    limit: 3, leaseDurationMs: 30_000, now, tenantId: 'tenant-a', outletId: 'outlet-a',
+  });
+  assert.equal(events.length, 1);
 });
 
 test('claimDue rejects invalid limits, leases and timestamps without opening a transaction', async () => {

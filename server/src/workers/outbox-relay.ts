@@ -24,6 +24,7 @@ export class OutboxRelay {
   private readonly outbox: PostgresOutboxRepository;
   private readonly kitchen: KitchenOrderSubmittedConsumer;
   private readonly ordering: OrderingTicketStatusConsumer;
+  private readonly scope?: { readonly tenantId: string; readonly outletId: string };
   private stopping = false;
   private loopPromise: Promise<void> | undefined;
 
@@ -31,10 +32,12 @@ export class OutboxRelay {
     outbox: PostgresOutboxRepository;
     kitchen: KitchenOrderSubmittedConsumer;
     ordering: OrderingTicketStatusConsumer;
+    scope?: { readonly tenantId: string; readonly outletId: string };
   }) {
     this.outbox = input.outbox;
     this.kitchen = input.kitchen;
     this.ordering = input.ordering;
+    this.scope = input.scope;
   }
 
   start(): void {
@@ -54,6 +57,7 @@ export class OutboxRelay {
       limit: BATCH_SIZE,
       leaseDurationMs: LEASE_DURATION_MS,
       now,
+      ...(this.scope ?? {}),
     });
     let delivered = 0;
     let failed = 0;

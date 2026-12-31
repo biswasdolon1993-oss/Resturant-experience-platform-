@@ -87,3 +87,20 @@ test('shared rate limiter blocks over-limit API requests and returns Retry-After
     await app.close();
   }
 });
+
+test('API responses include baseline security headers', async () => {
+  const deps = dependencies();
+  const app = await buildApiApp({ environment, dependencies: deps.value });
+  try {
+    const response = await app.inject({ method: 'GET', url: '/health/live' });
+    assert.equal(response.headers['x-content-type-options'], 'nosniff');
+    assert.equal(response.headers['x-frame-options'], 'DENY');
+    assert.equal(response.headers['referrer-policy'], 'strict-origin-when-cross-origin');
+    assert.equal(response.headers['permissions-policy'], 'camera=(), microphone=(), geolocation=()');
+    assert.equal(response.headers['cross-origin-resource-policy'], 'same-site');
+    assert.match(String(response.headers['content-security-policy']), /default-src 'none'/);
+    assert.equal(response.headers['strict-transport-security'], undefined);
+  } finally {
+    await app.close();
+  }
+});

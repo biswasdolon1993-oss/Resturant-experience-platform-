@@ -136,8 +136,9 @@ export default function StaffWorkspace() {
   }
 
   if(!outlets.length&&!context){
-    return <main className="staff-shell"><header className="staff-header"><p className="eyebrow gold">VYORA · TEAM ACCESS</p><h1>Staff <em>workspace</em></h1><p>Secure access for restaurant operations.</p></header>
+    return <main className="staff-shell"><header className="staff-header"><div className="staff-brand-copy"><p className="eyebrow gold">VYORA · TEAM ACCESS</p><h1>Staff <em>workspace</em></h1></div><p className="staff-brand-tagline">Intelligence behind every service. Excellence in every experience.</p></header>
       <form className="staff-login" onSubmit={event=>void login(event)}><h2>Sign in</h2><label>Email or staff identifier<input required autoComplete="username" value={identifier} onChange={event=>setIdentifier(event.target.value)}/></label><label>Password<input required type="password" autoComplete="current-password" value={password} onChange={event=>setPassword(event.target.value)}/></label><button disabled={loading}>{loading?'Signing in…':'Continue'}</button>{error&&<p className="staff-error" role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}</form>
+      <span className="vyora-brand-mark" aria-label="Vyora">V</span>
     </main>;
   }
 
@@ -154,5 +155,6 @@ export default function StaffWorkspace() {
       <section className="staff-section"><div className="staff-section-title"><div><p className="eyebrow">SERVICE COORDINATION</p><h2>Assistance queue</h2></div></div>{assistance.length===0?<p className="staff-empty">No open assistance requests.</p>:assistance.map(request=><article className="staff-task" key={request.requestId}><div><strong>{request.requestType}</strong><p>Unit {request.serviceUnitId.slice(0,8).toUpperCase()} · {request.customerMessage||'No additional message'}</p><small>{request.status}</small></div><div className="staff-actions">{request.status==='OPEN'&&<button disabled={loading} onClick={()=>void action('/api/v1/assistance/'+request.requestId+'/acknowledge')}>Acknowledge</button>}{request.status!=='RESOLVED'&&<button disabled={loading} onClick={()=>void action('/api/v1/assistance/'+request.requestId+'/resolve')}>Resolve</button>}</div></article>)}</section>
     </>}
     <footer className="staff-footer">Operational records are scoped to the selected outlet. Refresh interval: 5 seconds.</footer>
+    <span className="vyora-brand-mark" aria-label="Vyora">V</span>
   </main>;
 }

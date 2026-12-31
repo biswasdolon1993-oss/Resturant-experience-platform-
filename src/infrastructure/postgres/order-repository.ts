@@ -263,6 +263,38 @@ export class PostgresOrderRepository implements OrderRepository {
     });
   }
 
+  async listReadyForService(input: {
+    tenantId: string; outletId: string; serviceUnitIds: readonly string[];
+  }): Promise<readonly CustomerOrder[]> {
+    if (!input || typeof input.tenantId !== 'string' || !input.tenantId.trim()
+      || typeof input.outletId !== 'string' || !input.outletId.trim()
+      || !Array.isArray(input.serviceUnitIds)
+      || input.serviceUnitIds.some(id => typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))) {
+      throw new ApplicationError('VALIDATION_FAILED', 'Ready-order service scope is invalid.');
+    }
+    if (input.serviceUnitIds.length === 0) return Object.freeze([]);
+    return this.database.transaction(async tx => {
+      await tx.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+      const result = await tx.query<{ order_id: string }>(
+        `SELECT DISTINCT o.order_id
+         FROM customer_orders o
+         INNER JOIN order_lines l
+           ON l.tenant_id=o.tenant_id AND l.outlet_id=o.outlet_id AND l.order_id=o.order_id
+         WHERE o.tenant_id=$1 AND o.outlet_id=$2
+           AND o.service_unit_id=ANY($3::uuid[])
+           AND o.status='SUBMITTED' AND l.status='READY'
+         ORDER BY o.order_id`,
+        [input.tenantId,input.outletId,[...new Set(input.serviceUnitIds)]],
+      );
+      const orders: CustomerOrder[] = [];
+      for (const row of result.rows) {
+        const order = await loadOrderByStaffScope(tx,input.tenantId,input.outletId,row.order_id);
+        if (order) orders.push(order);
+      }
+      return Object.freeze(orders);
+    });
+  }
+
   async addLine(input: OrderScope & { orderId: string; expectedVersion: number; line: OrderLine }): Promise<CustomerOrder | null> {
     validateScope(input);
     if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1

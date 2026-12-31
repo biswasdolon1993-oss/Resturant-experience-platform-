@@ -75,6 +75,14 @@ export class PostgresStaffIdRegistryRepository implements StaffIdRegistryReposit
           [input.tenantId],
         );
         if (owner.rows.length !== 0) return false;
+        const pendingActivation = await transaction.query(
+          `SELECT registry_id FROM staff_id_registry
+           WHERE tenant_id=$1 AND invitation_kind='OWNER_ACTIVATION'
+             AND status IN ('ISSUED', 'DISTRIBUTED', 'REDEEMED')
+           FOR UPDATE`,
+          [input.tenantId],
+        );
+        if (pendingActivation.rows.length !== 0) return false;
       }
 
       const inserted = await transaction.query<Pick<RegistryRow, 'registry_id'>>(

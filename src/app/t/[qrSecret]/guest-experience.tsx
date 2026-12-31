@@ -39,7 +39,6 @@ export default function GuestExperience({ qrSecret }: { qrSecret: string }) {
         setSession(result);
         const response = await apiRequest<MenuResponse>('/api/v1/guest/menu', { guestToken: result.token });
         if (active) setMenu(response);
-        if (active) window.history.replaceState(null, '', '/t');
       } catch (cause) {
         if (active) setError(cause instanceof Error ? cause.message : 'This table QR code could not be opened.');
       } finally {
@@ -107,9 +106,9 @@ export default function GuestExperience({ qrSecret }: { qrSecret: string }) {
       const draft = await apiRequest<GuestOrder>('/api/v1/orders', {
         method: 'POST', guestToken: session.token, body: {},
       });
-      let latest = draft;
+
       for (const line of cart) {
-        latest = await apiRequest<GuestOrder>('/api/v1/orders/' + draft.orderId + '/lines', {
+        await apiRequest<GuestOrder>('/api/v1/orders/' + draft.orderId + '/lines', {
           method: 'POST', guestToken: session.token,
           body: {
             itemId: line.itemId, quantity: line.quantity,

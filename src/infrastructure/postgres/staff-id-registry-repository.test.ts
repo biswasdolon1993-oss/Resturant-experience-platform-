@@ -192,3 +192,32 @@ test('refuses Owner Activation issuance after the tenant has an Owner', async ()
   assert.equal(statements.length, 2);
   assert.equal(statements.some(sql => sql.includes('INSERT INTO staff_id_registry')), false);
 });
+
+test('expires stale Owner Activation records with an audit event before issuing a replacement', async () => {
+  const statements: string[] = [];
+  const database = {
+    async query() { throw new Error('top-level query must not be used'); },
+    async transaction(work: (tx: { query: (sql: string, values?: readonly unknown[]) => Promise<{ rows: unknown[] }> }) => Promise<unknown>) {
+      return work({ async query(sql) {
+        statements.push(sql);
+        if (sql.includes('FROM tenants')) return { rows: [{ tenant_id: tenantId }] };
+        if (sql.includes('FROM tenant_owners')) return { rows: [] };
+        if (sql.includes('WITH expired AS')) return { rows: [] };
+        if (sql.includes('FROM staff_id_registry')) return { rows: [] };
+        if (sql.includes('INSERT INTO staff_id_registry')) return { rows: [{ registry_id: registryId }] };
+        return { rows: [] };
+      }});
+    },
+  } as unknown as Database;
+  const repository = new PostgresStaffIdRegistryRepository(database);
+  const created = await repository.createInvitation({
+    tenantId, outletId, kind: 'OWNER_ACTIVATION', identifierFingerprint: 'e'.repeat(64),
+    fingerprintKeyVersion: 1, activationSecretHash: '$argon2id$' + 'x'.repeat(90),
+    permittedRole: 'owner', expiresAt,
+  });
+  assert.equal(created, true);
+  assert.equal(statements.length, 6);
+  assert.match(statements[2]!, /SET status='EXPIRED'/);
+  assert.match(statements[2]!, /staff_id_registry_events/);
+  assert.match(statements[3]!, /status IN \('ISSUED', 'DISTRIBUTED', 'REDEEMED'\)/);
+});

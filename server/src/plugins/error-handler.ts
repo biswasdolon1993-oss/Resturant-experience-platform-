@@ -25,7 +25,10 @@ function statusFor(error: unknown): number {
 export function registerApiErrorHandler(app: FastifyInstance): void {
   app.setErrorHandler((error, request, reply) => {
     const statusCode = statusFor(error);
-    if (statusCode >= 500) request.log.error({ err: error }, 'API request failed');
+    if (statusCode >= 500) {
+      const errorType = error instanceof Error ? error.name : 'UnknownError';
+      request.log.error({ errorType }, 'API request failed');
+    }
     const safe = error instanceof ZodError || isFastifyValidationError(error)
       ? { code: 'VALIDATION_FAILED' as const, message: 'Request validation failed.' }
       : toSafeErrorResponse(error);

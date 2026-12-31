@@ -13,6 +13,7 @@ async function shutdown(signal: string): Promise<void> {
   shuttingDown = true;
   app.log.info({ signal }, 'API shutdown requested');
   try {
+    await dependencies.outboxRelay.stop();
     await app.close();
     process.exitCode = 0;
   } catch (error) {
@@ -26,6 +27,7 @@ process.once('SIGTERM', () => { void shutdown('SIGTERM'); });
 
 try {
   await app.listen({ host: environment.host, port: environment.port });
+  dependencies.outboxRelay.start();
 } catch (error) {
   app.log.error({ errorType: error instanceof Error ? error.name : 'UnknownError' }, 'API startup failed');
   try {

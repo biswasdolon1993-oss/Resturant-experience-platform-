@@ -170,13 +170,23 @@ test('PostgreSQL order lifecycle: kitchen events through waiter-confirmed servin
     );
     assert.equal(orderEvent.rows.length, 1);
 
-    const tickets = await database.transaction((tx) =>
-      kitchens.createFromOrderSubmitted(tx, {
-        tenantId, outletId, orderId, payload: orderEvent.rows[0]!.payload,
-      }),
+    const relay = new OutboxRelay({
+      outbox: new PostgresOutboxRepository(database),
+      kitchen: new KitchenOrderSubmittedConsumer(
+        new PostgresConsumerEventRepository(database),
+        kitchens,
+      ),
+      ordering: new OrderingTicketStatusConsumer(new PostgresConsumerEventRepository(database)),
+    });
+    const submittedRelayResult = await relay.runOnce();
+    assert.equal(submittedRelayResult.delivered, 1);
+    const ticketRows = await database.query<{ ticket_id: string }>(
+      `SELECT ticket_id FROM kitchen_tickets
+       WHERE tenant_id = $1 AND outlet_id = $2 AND order_id = $3`,
+      [tenantId, outletId, orderId],
     );
-    assert.equal(tickets.length, 1);
-    const ticketId = tickets[0]!.ticketId;
+    assert.equal(ticketRows.rows.length, 1);
+    const ticketId = ticketRows.rows[0]!.ticket_id;
 
     const kitchenContext: StaffContext = {
       actorType: 'STAFF',
@@ -206,38 +216,9 @@ test('PostgreSQL order lifecycle: kitchen events through waiter-confirmed servin
           authorizedStationId === stationId,
       }));
 
-      const eventResult = await database.query<{
-        event_id: string; tenant_id: string; outlet_id: string;
-        aggregate_type: string; aggregate_id: string; aggregate_sequence: number;
-        event_type: string; payload: Record<string, unknown>;
-      }>(
-        `SELECT event_id, tenant_id, outlet_id, aggregate_type, aggregate_id,
-                aggregate_sequence::int AS aggregate_sequence, event_type, payload
-         FROM outbox_events
-         WHERE tenant_id = $1 AND outlet_id = $2
-           AND aggregate_type = 'KITCHEN_TICKET' AND aggregate_id = $3
-           AND aggregate_sequence = $4`,
-        [tenantId, outletId, ticketId, sequence],
-      );
-      assert.equal(eventResult.rows.length, 1);
-      const row = eventResult.rows[0]!;
-      const event = {
-        eventId: row.event_id,
-        tenantId: row.tenant_id,
-        outletId: row.outlet_id,
-        aggregateType: row.aggregate_type,
-        aggregateId: row.aggregate_id,
-        aggregateSequence: row.aggregate_sequence,
-        eventType: row.event_type,
-        payload: row.payload,
-      } as OutboxEvent;
-      const orderingConsumer = new OrderingTicketStatusConsumer(
-        new PostgresConsumerEventRepository(database),
-      );
-      assert.deepEqual(await orderingConsumer.process(event), {
-        status: 'PROCESSED',
-        sequence,
-      });
+      const relayResult = await relay.runOnce();
+      assert.equal(relayResult.delivered, 1);
+      assert.equal(relayResult.failed, 0);
     }
 
     const readyLine = await database.query<{ status: string }>(

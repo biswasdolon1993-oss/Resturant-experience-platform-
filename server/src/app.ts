@@ -22,6 +22,7 @@ export interface BuildApiAppOptions {
 /** Builds the HTTP application without opening process listeners. */
 export async function buildApiApp(options: BuildApiAppOptions): Promise<FastifyInstance> {
   const app = Fastify({
+    trustProxy: false,
     logger: {
       level: options.environment.logLevel,
       redact: {

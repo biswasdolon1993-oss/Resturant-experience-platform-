@@ -46,7 +46,9 @@ function frontendRedirect(environment:ApiEnvironment,status:string,providerName:
 }
 function setStaffSession(reply:any,token:string,absoluteExpiresAt:number):void{
   const maxAge=Math.max(0,Math.floor((absoluteExpiresAt-Date.now())/1000));
-  reply.header('Set-Cookie',SESSION_COOKIE+'='+token+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+maxAge+'; Expires='+new Date(absoluteExpiresAt).toUTCString());
+  const sessionCookie=SESSION_COOKIE+'='+token+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+maxAge+'; Expires='+new Date(absoluteExpiresAt).toUTCString();
+  const current=reply.getHeader('Set-Cookie');
+  reply.header('Set-Cookie',[...(Array.isArray(current)?current:typeof current==='string'?[current]:[]),sessionCookie]);
 }
 
 export async function registerStaffOAuthRoutes(
@@ -112,10 +114,6 @@ export async function registerStaffOAuthRoutes(
       if(transaction.linkAccountId){
         if(!dependencies.staffOAuthIdentities)return reply.code(503).send({code:'UNAVAILABLE',message:'Account linking is unavailable.'});
         await dependencies.staffOAuthIdentities.linkToAuthenticatedAccount({
-          tenantId:(await dependencies.database.query<{tenantId:string}>(
-            'SELECT tenant_id AS "tenantId" FROM staff_accounts WHERE account_id=$1 AND status=$2 LIMIT 1',
-            [transaction.linkAccountId,'ACTIVE'],
-          )).rows[0]?.tenantId??'',
           accountId:transaction.linkAccountId,provider:config.provider,subject:identity.subject,
           email:identity.email,emailVerified:identity.emailVerified,at:new Date(),
         });

@@ -97,7 +97,8 @@ export async function exchangeProviderAuthorizationCode(input: {
   });
   if (!response.ok) throw new Error('Provider authorization code could not be exchanged.');
   const payload: unknown = await response.json();
-  if (!payload || typeof payload !== 'object' || typeof (payload as { id_token?: unknown }).id_token !== 'string') {
+  if (!payload || typeof payload !== 'object' || typeof (payload as { id_token?: unknown }).id_token !== 'string' ||
+      (payload as { id_token: string }).id_token.length < 1 || (payload as { id_token: string }).id_token.length > 16_384) {
     throw new Error('Provider token response is invalid.');
   }
   return Object.freeze({ idToken: (payload as { id_token: string }).id_token });

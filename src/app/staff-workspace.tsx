@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { apiRequest, initializeStaffCsrf, type StaffContext } from '../lib/api-client.ts';
+import { apiRequest, initializeStaffCsrf, type StaffContext } from '../lib/api-client';
 
 interface OutletChoice { tenantId: string; outletId: string; tenantName: string; outletName: string; role: string }
 interface WaiterTask { taskId: string; serviceUnitId: string; sourceId: string; taskType: string; status: string; createdAt: string }

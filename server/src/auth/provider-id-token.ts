@@ -23,7 +23,7 @@ const CONFIG = {
 } as const;
 const MAX_TOKEN_AGE_SECONDS = 10 * 60;
 const MAX_FUTURE_SKEW_SECONDS = 60;
-const cache = new Map<IdentityProvider, { keys: readonly JsonWebKey[]; expiresAt: number }>();
+const cache = new Map<IdentityProvider, { keys: readonly ProviderJwk[]; expiresAt: number }>();
 
 function decodePart(value: string): Record<string, unknown> {
   const parsed: unknown = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'));

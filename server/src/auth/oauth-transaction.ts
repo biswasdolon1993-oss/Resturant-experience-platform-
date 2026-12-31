@@ -28,7 +28,7 @@ function validSecret(secret: unknown): secret is string {
   return typeof secret === 'string' && Buffer.byteLength(secret, 'utf8') >= 32;
 }
 
-/** Creates one short-lived, PKCE-bound OIDC transaction for a single browser redirect. */
+/** Creates one short-lived OIDC transaction; Google additionally uses its PKCE verifier. */
 export function createOAuthTransaction(now = Date.now(), linkAccountId?: string, provider?: 'GOOGLE' | 'APPLE'): OAuthTransaction {
   if (!Number.isSafeInteger(now) || now < 0) throw new TypeError('Invalid OAuth clock.');
   const state = randomBytes(32).toString('base64url');
@@ -45,7 +45,9 @@ export function sealOAuthTransaction(transaction: OAuthTransaction, secret: stri
   if (!validSecret(secret)) throw new TypeError('OAuth state secret must contain at least 32 bytes.');
   if (!transaction || !TOKEN.test(transaction.state) || !TOKEN.test(transaction.nonce) ||
       !TOKEN.test(transaction.codeVerifier) || !TOKEN.test(transaction.codeChallenge) ||
-      !Number.isSafeInteger(transaction.expiresAt) || transaction.expiresAt <= 0) {
+      !Number.isSafeInteger(transaction.expiresAt) || transaction.expiresAt <= 0 ||
+      (transaction.linkAccountId !== undefined && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(transaction.linkAccountId)) ||
+      (transaction.provider !== undefined && transaction.provider !== 'GOOGLE' && transaction.provider !== 'APPLE')) {
     throw new TypeError('Invalid OAuth transaction.');
   }
   const payload = Buffer.from(JSON.stringify({

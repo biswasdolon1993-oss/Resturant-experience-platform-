@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { createStaffIdRegistryService } from './staff-id-registry.ts';
 import type {
@@ -42,7 +43,7 @@ function setup() {
     },
   };
   const crypto: StaffIdRegistryCrypto = {
-    fingerprint: ({ tenantId: tenant, identifier }) => tenant + ':' + identifier.toUpperCase(),
+    fingerprint: ({ tenantId: tenant, identifier }) => createHash('sha256').update(tenant + ':' + identifier.toUpperCase()).digest('hex'),
     createStaffIdentifier: ({ firstName, suffix }) => firstName + '-' + String(suffix).padStart(2, '0'),
     createOwnerActivationIdentifier: () => 'VYO-OWN-0123456789ABCDEF01234567',
     createActivationSecret: () => 'A'.repeat(32),

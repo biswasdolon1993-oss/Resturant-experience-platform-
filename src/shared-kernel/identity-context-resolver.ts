@@ -48,7 +48,7 @@ export interface StaffPolicyEvaluator {
     readonly tenantId: string;
     readonly outletId: string;
     readonly networkEvidence: unknown;
-  }): Promise<PolicyVerificationStatus>;
+  }): Promise<PolicyVerificationStatus | 'UNVERIFIED' | 'UNAVAILABLE'>;
 }
 
 export interface StaffContextResolverDependencies {

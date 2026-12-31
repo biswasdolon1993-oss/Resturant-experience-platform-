@@ -16,7 +16,7 @@ test('Google authorization URL requests OIDC identity and PKCE', () => {
   assert.equal(url.searchParams.get('scope'), 'openid email');
   assert.equal(url.searchParams.get('state'), transaction.state);
   assert.equal(url.searchParams.get('nonce'), transaction.nonce);
-  assert.equal(url.searchParams.get('code_challenge'), null);
+  assert.equal(url.searchParams.get('code_challenge'), transaction.codeChallenge);
   assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
 });
 
@@ -33,7 +33,7 @@ test('Apple authorization URL uses form_post and provider nonce without Google-o
   assert.equal(url.searchParams.get('scope'), 'name email');
   assert.equal(url.searchParams.get('state'), transaction.state);
   assert.equal(url.searchParams.get('nonce'), transaction.nonce);
-  assert.equal(url.searchParams.get('code_challenge'), transaction.codeChallenge);
+  assert.equal(url.searchParams.get('code_challenge'), null);
 });
 
 test('authorization URL rejects insecure non-local callback origins', () => {

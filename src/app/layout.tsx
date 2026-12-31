@@ -1,11 +1,12 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import './globals.css';
+import './guest.css';
 
 export const metadata: Metadata = {
-  title: 'Restaurant Intelligence | Operations Command Center',
-  description: 'A hospitality operations workspace for restaurant teams.',
-  applicationName: 'Restaurant Intelligence',
+  title: 'Vyora | Hospitality Operations',
+  description: 'A connected hospitality experience for guests and restaurant teams.',
+  applicationName: 'Vyora',
 };
 
 export const viewport: Viewport = {

@@ -74,6 +74,10 @@ export async function buildApiApp(options: BuildApiAppOptions): Promise<FastifyI
   const ratePolicies: readonly { matches: (method: string, path: string) => boolean; policy: RateLimitPolicy }[] = [
     { matches: (method, path) => method === 'POST' && path === '/api/v1/staff/login',
       policy: { key: 'staff-login', limit: 10, windowMs: 15 * 60 * 1000 } },
+    { matches: (method, path) => method === 'GET' && /^\/api\/v1\/staff\/oauth\/(google|apple)\/start$/.test(path),
+      policy: { key: 'staff-oauth-start', limit: 15, windowMs: 15 * 60 * 1000 } },
+    { matches: (method, path) => (method === 'GET' || method === 'POST') && /^\/api\/v1\/staff\/oauth\/(google|apple)\/callback$/.test(path),
+      policy: { key: 'staff-oauth-callback', limit: 30, windowMs: 15 * 60 * 1000 } },
     { matches: (method, path) => method === 'POST' && path === '/api/v1/guest/sessions/initialize',
       policy: { key: 'guest-qr-initialize', limit: 20, windowMs: 15 * 60 * 1000 } },
     { matches: (method, path) => method === 'POST' && path === '/api/v1/guest/assistance',

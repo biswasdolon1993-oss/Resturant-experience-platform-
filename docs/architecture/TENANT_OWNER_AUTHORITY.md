@@ -14,9 +14,9 @@ Status: Implemented in migration 0020; application and database integration test
 
 ## Migration safety
 
-Migration 0020 first checks existing Owner memberships. If a tenant has historical Owner memberships for more than one distinct account, migration stops with an explicit error. It does not choose a winner or silently revoke an Owner.
+Migration 0020 first checks existing active Owner memberships. If a tenant has multiple active Owner accounts, or its current Owner has a suspended/removed membership in any outlet, migration stops with an explicit error. It does not choose a winner or silently reactivate a removed or suspended membership.
 
-For tenants with one existing Owner identity, the migration records that identity and normalizes its membership across all current outlets. The migration rollback removes the tenant-level table and enforcement triggers but deliberately retains existing outlet membership rows; it does not delete staff or access records.
+For tenants with one consistent active Owner identity, the migration records that identity and normalizes its membership across all current outlets. Historical inactive Owner memberships belonging to other accounts remain inactive and cannot be reactivated as Owner memberships. The migration rollback removes the tenant-level table and enforcement triggers but deliberately retains existing outlet membership rows; it does not delete staff or access records.
 
 ## Ownership transfer
 

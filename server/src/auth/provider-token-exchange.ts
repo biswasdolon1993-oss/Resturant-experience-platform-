@@ -53,13 +53,13 @@ export async function exchangeProviderAuthorizationCode(input: {
   readonly provider: IdentityProvider;
   readonly code: string;
   readonly redirectUri: string;
-  readonly codeVerifier: string;
+  readonly codeVerifier?: string;
   readonly config: ProviderTokenExchangeConfig;
   readonly now?: number;
 }): Promise<ProviderTokenExchangeResult> {
   if (typeof input.code !== 'string' || input.code.length < 1 || input.code.length > 4096 ||
       typeof input.redirectUri !== 'string' || !input.redirectUri.startsWith('https://') && !input.redirectUri.startsWith('http://localhost:') ||
-      !/^[A-Za-z0-9_-]{43}$/.test(input.codeVerifier)) {
+      (input.provider === 'GOOGLE' && (typeof input.codeVerifier !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(input.codeVerifier)))) {
     throw new Error('Invalid provider authorization response.');
   }
   const now = input.now ?? Date.now();
@@ -71,8 +71,8 @@ export async function exchangeProviderAuthorizationCode(input: {
     code: input.code,
     client_id: clientId,
     redirect_uri: input.redirectUri,
-    code_verifier: input.codeVerifier,
   });
+  if (input.provider === 'GOOGLE') form.set('code_verifier', input.codeVerifier!);
   if (input.provider === 'GOOGLE') {
     form.set('client_secret', required(input.config.googleClientSecret, 'Google OAuth client secret'));
   } else {

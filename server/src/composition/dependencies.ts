@@ -87,7 +87,7 @@ export async function createApiDependencies(environment: ApiEnvironment): Promis
     });
     const managerDashboard = new ManagerDashboardService(managerDashboardRepository);
     const centralAiManager = new CentralAiManager(new PostgresAiInvocationAuditSink(database));
-    const rateLimiter = new SharedRateLimiter(new PostgresRateLimitCounter(database));
+    const rateLimiter = new SharedRateLimiter(new PostgresRateLimitCounter(database), environment.guestSessionSigningSecret);
     const ordering = new OrderingService(
       new PostgresOrderRepository(database), catalog, () => new Date(),
       (context, serviceUnitId, transaction) => floor.canAccessServiceUnitInTransaction(context, serviceUnitId, transaction),

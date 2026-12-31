@@ -17,11 +17,16 @@ export function buildProviderAuthorizationUrl(input: {
   url.searchParams.set('client_id', input.clientId);
   url.searchParams.set('redirect_uri', input.redirectUri);
   url.searchParams.set('response_type', 'code');
-  url.searchParams.set('scope', input.provider === 'GOOGLE' ? 'openid email' : 'name email');
   url.searchParams.set('state', input.transaction.state);
   url.searchParams.set('nonce', input.transaction.nonce);
-  url.searchParams.set('code_challenge', input.transaction.codeChallenge);
-  url.searchParams.set('code_challenge_method', 'S256');
-  if (input.provider === 'APPLE') url.searchParams.set('response_mode', 'query');
+  if (input.provider === 'GOOGLE') {
+    url.searchParams.set('scope', 'openid email');
+    url.searchParams.set('code_challenge', input.transaction.codeChallenge);
+    url.searchParams.set('code_challenge_method', 'S256');
+  } else {
+    // Apple requires form_post whenever scopes are requested; its web REST flow does not document PKCE.
+    url.searchParams.set('scope', 'name email');
+    url.searchParams.set('response_mode', 'form_post');
+  }
   return url.toString();
 }

@@ -8,6 +8,8 @@ const LEASE_DURATION_MS = 30_000;
 const POLL_INTERVAL_MS = 1_000;
 const MAX_ATTEMPTS = 5;
 
+class UnsupportedOutboxEventError extends Error {}
+
 export interface OutboxRelayRunResult {
   readonly claimed: number;
   readonly delivered: number;
@@ -71,8 +73,7 @@ export class OutboxRelay {
         if (completed) delivered += 1;
         else leaseLost += 1;
       } catch (error) {
-        const terminal = error instanceof ApplicationError
-          && error.code === 'UNSUPPORTED_EVENT_TYPE';
+        const terminal = error instanceof UnsupportedOutboxEventError;
         const retryAt = terminal || event.attemptCount >= MAX_ATTEMPTS
           ? null
           : new Date(Date.now() + Math.min(60_000, 1_000 * (2 ** (event.attemptCount - 1))));
@@ -98,7 +99,7 @@ export class OutboxRelay {
     } else if (event.aggregateType === 'KITCHEN_TICKET' && event.eventType === 'TicketStatusChanged') {
       result = await this.ordering.process(event);
     } else {
-      throw new ApplicationError('UNSUPPORTED_EVENT_TYPE', 'No outbox consumer is registered for this event.');
+      throw new UnsupportedOutboxEventError('No outbox consumer is registered for this event.');
     }
     if (result.status === 'SEQUENCE_MISMATCH') {
       throw new ApplicationError('CONFLICT_STATE', 'Consumer aggregate sequence is not ready.');

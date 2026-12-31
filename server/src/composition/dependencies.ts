@@ -35,6 +35,8 @@ import { HashWasmArgon2idPasswordVerifier } from '../../../src/infrastructure/ar
 import type { ApiEnvironment } from '../config/environment.ts';
 import { CentralAiManager } from '../../../src/ai/central-manager.ts';
 import { PostgresAiInvocationAuditSink } from '../../../src/infrastructure/postgres/ai-invocation-audit-sink.ts';
+import { PostgresRateLimitCounter } from '../../../src/infrastructure/postgres/rate-limit-counter.ts';
+import { SharedRateLimiter } from '../../../src/security/rate-limits.ts';
 
 export interface ApiDependencies {
   readonly database: Database;
@@ -50,6 +52,7 @@ export interface ApiDependencies {
   readonly floorMap?: FloorMapReadService;
   readonly managerDashboard?: ManagerDashboardService;
   readonly centralAiManager?: CentralAiManager;
+  readonly rateLimiter?: SharedRateLimiter;
   readonly kitchenTickets?: PostgresKitchenTicketRepository;
   readonly kitchenAssignments?: PostgresKitchenStationAssignmentRepository;
   close(): Promise<void>;
@@ -84,6 +87,7 @@ export async function createApiDependencies(environment: ApiEnvironment): Promis
     });
     const managerDashboard = new ManagerDashboardService(managerDashboardRepository);
     const centralAiManager = new CentralAiManager(new PostgresAiInvocationAuditSink(database));
+    const rateLimiter = new SharedRateLimiter(new PostgresRateLimitCounter(database));
     const ordering = new OrderingService(
       new PostgresOrderRepository(database), catalog, () => new Date(),
       (context, serviceUnitId, transaction) => floor.canAccessServiceUnitInTransaction(context, serviceUnitId, transaction),
@@ -139,7 +143,7 @@ export async function createApiDependencies(environment: ApiEnvironment): Promis
     let closePromise: Promise<void> | undefined;
     return Object.freeze({
       database, guestSessions, guestSessionInitialization, catalog, ordering,
-      staffAuthentication, staffContextResolver, assistance, waiterTasks, floor, floorMap, managerDashboard, centralAiManager,
+      staffAuthentication, staffContextResolver, assistance, waiterTasks, floor, floorMap, managerDashboard, centralAiManager, rateLimiter,
       kitchenTickets: new PostgresKitchenTicketRepository(),
       kitchenAssignments: new PostgresKitchenStationAssignmentRepository(database),
       async close(): Promise<void> {

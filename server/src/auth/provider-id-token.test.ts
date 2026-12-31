@@ -31,17 +31,17 @@ test('Google provider ID token verifies offline against supplied JWKS and nonce'
   assert.equal(identity.emailVerified,true);
 });
 
-test('Google provider ID token rejects a multi-audience token without matching azp',async()=>{
+test('Apple provider ID token rejects a multi-audience token without matching azp',async()=>{
   const pair=generateKeyPairSync('rsa',{modulusLength:2048});
   const kid='offline-google-azp-kid';
   const jwk={...pair.publicKey.export({format:'jwk'}),kid,kty:'RSA',use:'sig',alg:'RS256'};
   const now=1_800_000_000_000;
   const token=jwt(pair.privateKey,{
-    iss:'https://accounts.google.com',aud:['google-client','another-client'],sub:'subject',
+    iss:'https://appleid.apple.com',aud:['apple-client','another-client'],sub:'subject',
     nonce:'nonce',iat:Math.floor(now/1000),exp:Math.floor(now/1000)+300,
   },kid);
   await assert.rejects(()=>verifyProviderIdToken({
-    provider:'GOOGLE',idToken:token,clientId:'google-client',expectedNonce:'nonce',now,
+    provider:'APPLE',idToken:token,clientId:'apple-client',expectedNonce:'nonce',now,
     fetcher:async()=>new Response(JSON.stringify({keys:[jwk]}),{status:200}),
   }),/claims are invalid/);
 });

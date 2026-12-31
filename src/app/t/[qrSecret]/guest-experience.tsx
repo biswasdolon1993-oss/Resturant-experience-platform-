@@ -1,8 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { apiRequest, formatMoney, type GuestOrder, type GuestSession, type MenuResponse } from '../../../lib/api-client.ts';
-import { saveGuestSession } from '../../../lib/guest-session.ts';
+import { apiRequest, formatMoney, type GuestOrder, type GuestSession, type MenuResponse } from '../../../lib/api-client';
+import { saveGuestSession } from '../../../lib/guest-session';
 
 interface CartLine {
   itemId: string;

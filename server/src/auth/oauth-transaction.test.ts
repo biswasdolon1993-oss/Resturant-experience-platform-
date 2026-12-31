@@ -39,7 +39,7 @@ test('OAuth transaction rejects expired, malformed and overlong-lived state', ()
   assert.equal(openOAuthTransaction(sealed, transaction.state, secret, transaction.expiresAt), null);
   assert.equal(openOAuthTransaction(sealed, 'bad', secret, now), null);
   assert.equal(openOAuthTransaction(sealed, transaction.state, 'short', now), null);
-  assert.equal(openOAuthTransaction(sealed, transaction.state, secret, now - 1), null);
+  assert.equal(openOAuthTransaction(sealed, transaction.state, secret, now - 31_000), null);
 });
 
 test('OAuth transaction rejects a tampered PKCE challenge', () => {

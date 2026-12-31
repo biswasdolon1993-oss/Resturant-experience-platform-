@@ -9,6 +9,8 @@ import { PostgresOrderRepository } from '../../../src/infrastructure/postgres/or
 import { PostgresStaffCredentialRepository } from '../../../src/infrastructure/postgres/staff-credential-repository.ts';
 import { PostgresStaffSessionRepository } from '../../../src/infrastructure/postgres/staff-session-repository.ts';
 import { PostgresStaffAuthIdentityRepository } from '../../../src/infrastructure/postgres/staff-auth-identity-repository.ts';
+import { NativeJwksOAuthProviderVerifier } from '../auth/oauth-provider-verifier.ts';
+import type { OAuthProviderVerifier } from '../auth/oauth-provider-verifier.ts';
 import { createStaffOAuthAuthentication } from '../../../src/shared-kernel/staff-oauth-authentication.ts';
 import { PostgresStaffContextRepository } from '../../../src/infrastructure/postgres/staff-context-repository.ts';
 import { PostgresAssistanceRepository } from '../../../src/infrastructure/postgres/assistance-repository.ts';
@@ -53,6 +55,8 @@ export interface ApiDependencies {
   readonly ordering: OrderingService;
   readonly staffAuthentication?: ReturnType<typeof createStaffAuthenticationService>;
   readonly staffOAuthAuthentication?: ReturnType<typeof createStaffOAuthAuthentication>;
+  readonly staffOAuthIdentities?: PostgresStaffAuthIdentityRepository;
+  readonly oauthProviderVerifier?: OAuthProviderVerifier;
   readonly staffContextResolver?: ReturnType<typeof createStaffContextResolver>;
   readonly assistance?: AssistanceService;
   readonly waiterTasks?: WaiterTaskService;
@@ -145,10 +149,12 @@ export async function createApiDependencies(environment: ApiEnvironment): Promis
       credentials: credentialAuthenticator,
       sessions,
     });
+    const staffOAuthIdentities = new PostgresStaffAuthIdentityRepository(database);
     const staffOAuthAuthentication = createStaffOAuthAuthentication({
-      identities: new PostgresStaffAuthIdentityRepository(database),
+      identities: staffOAuthIdentities,
       sessions,
     });
+    const oauthProviderVerifier = new NativeJwksOAuthProviderVerifier();
     const staffContextRepository = new PostgresStaffContextRepository(database);
     const deviceVerificationMode = environment.deviceVerificationMode ?? (environment.nodeEnv === 'production' ? 'required' : 'disabled');
     const networkVerificationMode = environment.networkVerificationMode ?? (environment.nodeEnv === 'production' ? 'required' : 'disabled');
@@ -173,7 +179,7 @@ export async function createApiDependencies(environment: ApiEnvironment): Promis
     let closePromise: Promise<void> | undefined;
     return Object.freeze({
       database, guestSessions, guestSessionInitialization, catalog, ordering,
-      staffAuthentication, staffOAuthAuthentication, staffContextResolver, assistance, waiterTasks, floor, floorMap, managerDashboard, centralAiManager, rateLimiter,
+      staffAuthentication, staffOAuthAuthentication, staffOAuthIdentities, oauthProviderVerifier, staffContextResolver, assistance, waiterTasks, floor, floorMap, managerDashboard, centralAiManager, rateLimiter,
       kitchenTickets: new PostgresKitchenTicketRepository(),
       kitchenAssignments: new PostgresKitchenStationAssignmentRepository(database),
       outboxRelay,

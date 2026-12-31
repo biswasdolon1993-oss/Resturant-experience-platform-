@@ -72,6 +72,7 @@ export interface OrderRepository {
     readonly createdAt: Date;
   }): Promise<CustomerOrder>;
   findOwn(input: OrderScope & { readonly orderId: string }): Promise<CustomerOrder | null>;
+  listReadyForService?(input: { readonly tenantId: string; readonly outletId: string; readonly serviceUnitIds: readonly string[] }): Promise<readonly CustomerOrder[]>;
   addLine(input: OrderScope & {
     readonly orderId: string;
     readonly expectedVersion: number;
@@ -196,6 +197,25 @@ export class OrderingService {
     const order = await this.repository.findOwn({ ...scopeFor(context), orderId: orderId.trim() });
     if (!order) throw new ApplicationError('NOT_FOUND', 'Order not found.');
     return order;
+  }
+
+  /** Returns READY order lines only within the staff member's verified service-unit scope. */
+  async listReadyForService(context: StaffContext, serviceUnitIds: readonly string[]): Promise<readonly CustomerOrder[]> {
+    if (context?.actorType !== 'STAFF' || !context.permissions.includes('order:read:floor')) {
+      throw new ApplicationError('FORBIDDEN', 'Floor order read permission is required.');
+    }
+    if (!Array.isArray(serviceUnitIds) || serviceUnitIds.some(id => typeof id !== 'string' || id.trim().length === 0)) {
+      throw new ApplicationError('VALIDATION_FAILED', 'Service-unit scope is invalid.');
+    }
+    if (serviceUnitIds.length === 0) return Object.freeze([]);
+    if (!this.repository.listReadyForService) {
+      throw new ApplicationError('UNAVAILABLE', 'Ready order listing is unavailable.');
+    }
+    return this.repository.listReadyForService({
+      tenantId: context.tenantId,
+      outletId: context.outletId,
+      serviceUnitIds: Object.freeze([...new Set(serviceUnitIds)]),
+    });
   }
 
   async addLine(context: GuestContext, orderId: string, input: AddOrderLineInput): Promise<CustomerOrder> {

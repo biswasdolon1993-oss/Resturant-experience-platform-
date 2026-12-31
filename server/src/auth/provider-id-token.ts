@@ -36,9 +36,9 @@ function audienceMatches(aud: unknown, azp: unknown, clientId: string): boolean 
   return aud.length === 1 ? azp === undefined || azp === clientId : azp === clientId;
 }
 
-async function getKeys(provider: IdentityProvider, fetcher: FetchLike, now: number): Promise<readonly JsonWebKey[]> {
+async function getKeys(provider: IdentityProvider, fetcher: FetchLike, now: number, forceRefresh = false): Promise<readonly JsonWebKey[]> {
   const existing = cache.get(provider);
-  if (existing && existing.expiresAt > now) return existing.keys;
+  if (!forceRefresh && existing && existing.expiresAt > now) return existing.keys;
   const response = await fetcher(CONFIG[provider].jwks, { method: 'GET', headers: { accept: 'application/json' }, signal: AbortSignal.timeout(5_000) });
   if (!response.ok) throw new Error('Provider signing keys are unavailable.');
   const payload: unknown = await response.json();
@@ -76,11 +76,14 @@ export async function verifyProviderIdToken(input: {
 
   const fetcher = input.fetcher ?? fetch;
   const keys = await getKeys(input.provider, fetcher, nowMs);
-  const jwk = keys.find(key => key.kid === header.kid && key.kty === 'RSA' &&
+  let jwk = keys.find(key => key.kid === header.kid && key.kty === 'RSA' &&
     (key.alg === undefined || key.alg === config.algorithm) && (key.use === undefined || key.use === 'sig'));
   if (!jwk) {
     cache.delete(input.provider);
-    throw new Error('Provider signing key was not found.');
+    const refreshed = await getKeys(input.provider, fetcher, nowMs, true);
+    jwk = refreshed.find(key => key.kid === header.kid && key.kty === 'RSA' &&
+      (key.alg === undefined || key.alg === config.algorithm) && (key.use === undefined || key.use === 'sig'));
+    if (!jwk) throw new Error('Provider signing key was not found.');
   }
   const signingInput = Buffer.from(parts[0] + '.' + parts[1], 'ascii');
   const signature = Buffer.from(parts[2]!, 'base64url');

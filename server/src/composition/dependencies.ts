@@ -21,6 +21,12 @@ import { OrderingService } from '../../../src/ordering/ordering.ts';
 import { AssistanceService } from '../../../src/assistance/assistance.ts';
 import { WaiterTaskService } from '../../../src/waiter-tasks/waiter-tasks.ts';
 import { FloorService } from '../../../src/floor/floor.ts';
+import { FloorMapReadService } from '../../../src/floor/floor-map.ts';
+import { CompositeFloorMapSourceReader } from '../../../src/floor/composite-floor-map-source-reader.ts';
+import { PostgresFloorSessionReadPort, PostgresFloorOrderLineReadPort, PostgresFloorAssistanceReadPort } from '../../../src/infrastructure/postgres/floor-map-read-ports.ts';
+import { ManagerDashboardService } from '../../../src/dashboards/manager-dashboard.ts';
+import { CompositeManagerDashboardRepository } from '../../../src/dashboards/composite-manager-dashboard-repository.ts';
+import { PostgresFloorDashboardReadPort, PostgresTablesDashboardReadPort, PostgresOrderDashboardReadPort, PostgresAssistanceDashboardReadPort, PostgresWaiterTaskDashboardReadPort } from '../../../src/infrastructure/postgres/dashboard-read-ports.ts';
 import { createStaffCredentialAuthenticator } from '../../../src/shared-kernel/staff-credentials.ts';
 import { createStaffSessionService } from '../../../src/shared-kernel/staff-sessions.ts';
 import { createStaffAuthenticationService } from '../../../src/shared-kernel/staff-authentication.ts';
@@ -39,6 +45,8 @@ export interface ApiDependencies {
   readonly assistance?: AssistanceService;
   readonly waiterTasks?: WaiterTaskService;
   readonly floor?: FloorService;
+  readonly floorMap?: FloorMapReadService;
+  readonly managerDashboard?: ManagerDashboardService;
   readonly kitchenTickets?: PostgresKitchenTicketRepository;
   readonly kitchenAssignments?: PostgresKitchenStationAssignmentRepository;
   close(): Promise<void>;
@@ -56,6 +64,22 @@ export async function createApiDependencies(environment: ApiEnvironment): Promis
     const catalog = new CatalogService(new PostgresCatalogRepository(database));
     const floorRepository = new PostgresFloorRepository(database);
     const floor = new FloorService(floorRepository);
+    const floorMapSources = new CompositeFloorMapSourceReader({
+      database,
+      sessions: new PostgresFloorSessionReadPort(),
+      lines: new PostgresFloorOrderLineReadPort(),
+      assistance: new PostgresFloorAssistanceReadPort(),
+    });
+    const floorMap = new FloorMapReadService(floor, floorMapSources);
+    const managerDashboardRepository = new CompositeManagerDashboardRepository({
+      database,
+      floor: new PostgresFloorDashboardReadPort(),
+      tables: new PostgresTablesDashboardReadPort(),
+      orders: new PostgresOrderDashboardReadPort(),
+      assistance: new PostgresAssistanceDashboardReadPort(),
+      tasks: new PostgresWaiterTaskDashboardReadPort(),
+    });
+    const managerDashboard = new ManagerDashboardService(managerDashboardRepository);
     const ordering = new OrderingService(
       new PostgresOrderRepository(database), catalog, () => new Date(),
       (context, serviceUnitId, transaction) => floor.canAccessServiceUnitInTransaction(context, serviceUnitId, transaction),
@@ -111,7 +135,7 @@ export async function createApiDependencies(environment: ApiEnvironment): Promis
     let closePromise: Promise<void> | undefined;
     return Object.freeze({
       database, guestSessions, guestSessionInitialization, catalog, ordering,
-      staffAuthentication, staffContextResolver, assistance, waiterTasks, floor,
+      staffAuthentication, staffContextResolver, assistance, waiterTasks, floor, floorMap, managerDashboard,
       kitchenTickets: new PostgresKitchenTicketRepository(),
       kitchenAssignments: new PostgresKitchenStationAssignmentRepository(database),
       async close(): Promise<void> {

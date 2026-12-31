@@ -20,6 +20,7 @@ export HOST=0.0.0.0
 export PORT=4000
 export DATABASE_URL='postgresql://USER@localhost/LOCAL_DATABASE'
 export GUEST_SESSION_SIGNING_SECRET='replace-with-at-least-32-random-bytes'
+export STAFF_ID_HMAC_SECRET='use-a-separate-random-secret-of-at-least-32-bytes'
 export STAFF_WEB_ORIGINS='http://localhost:3000'
 export DEVICE_VERIFICATION_MODE=disabled
 export NETWORK_VERIFICATION_MODE=disabled
@@ -58,6 +59,10 @@ npm run api:typecheck
 ```
 
 PostgreSQL integration tests require `TEST_DATABASE_URL` pointing to a disposable loopback database whose name clearly contains `test`. Do not point integration cleanup tests at production or a shared database.
+
+## Vyora Staff ID Registry
+
+The API composes a privacy-preserving Staff ID Registry. It stores only tenant-scoped HMAC-SHA-256 fingerprints of Staff IDs and Owner Activation IDs; the original identifiers are returned only at issuance and are not persisted. Independent activation secrets are generated from 192 bits of randomness and stored as Argon2id hashes. The registry key is configured with `STAFF_ID_HMAC_SECRET` (at least 32 bytes), must be kept private and stable, and must be backed up securely: losing or changing it without a planned key migration makes existing identifiers unverifiable. The current registry contract supports Vyora-issued Staff invitations and Owner Activation issuance/redemption against an already-created active staff account. Manager distribution and new-account registration are separate later integration steps; no public issuance route is exposed in this batch.
 
 ## Staff Google and Apple sign-in (optional provider setup)
 

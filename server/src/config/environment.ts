@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isIP } from 'node:net';
 
 const environmentSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -48,7 +49,7 @@ const environmentSchema = z.object({
     }
     if (parsed.username || parsed.password || parsed.hash ||
         (value.NODE_ENV === 'production' && parsed.protocol !== 'https:') ||
-        (field === 'APPLE_REDIRECT_URI' && parsed.protocol !== 'https:') ||
+        (field === 'APPLE_REDIRECT_URI' && (parsed.protocol !== 'https:' || isIP(parsed.hostname) !== 0 || parsed.hostname === 'localhost')) ||
         (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && parsed.hostname === 'localhost'))) {
       context.addIssue({ code: 'custom', path: [field], message: 'OAuth callbacks must be fixed HTTPS URLs (Apple always requires HTTPS; localhost is permitted for Google development).' });
     }

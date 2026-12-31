@@ -22,7 +22,9 @@ function dependencies(overrides: Record<string, unknown> = {}): ApiDependencies 
 }
 
 test('AI order suggestion requires an authenticated guest session', async () => {
-  const app = await buildApiApp({ environment, dependencies: dependencies() });
+  const app = await buildApiApp({ environment, dependencies: dependencies({
+    centralAiManager: {} as ApiDependencies['centralAiManager'],
+  }) });
   try {
     const response = await app.inject({
       method: 'POST', url: '/api/v1/ai/order/suggest',
@@ -91,6 +93,6 @@ test('AI routes fail closed when the AI service is not composed', async () => {
       headers: { authorization: 'Bearer invalid' },
       payload: { itemId: '40000000-0000-4000-8000-000000000001', customerInstruction: 'mild' },
     });
-    assert.equal(response.statusCode, 403);
+    assert.equal(response.statusCode, 503);
   } finally { await app.close(); }
 });

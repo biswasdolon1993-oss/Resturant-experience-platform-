@@ -22,10 +22,37 @@ export interface BuildApiAppOptions {
 /** Builds the HTTP application without opening process listeners. */
 export async function buildApiApp(options: BuildApiAppOptions): Promise<FastifyInstance> {
   const app = Fastify({
-    logger: { level: options.environment.logLevel },
+    logger: {
+      level: options.environment.logLevel,
+      redact: {
+        paths: [
+          'req.headers.authorization',
+          'req.headers.cookie',
+          'req.headers["x-csrf-token"]',
+          'res.headers["set-cookie"]',
+          'req.body.password',
+          'req.body.qrSecret',
+          'req.body.token',
+          'req.body.sessionToken',
+        ],
+        censor: '[REDACTED]',
+      },
+    },
     disableRequestLogging: options.environment.nodeEnv === 'test',
     bodyLimit: 1_048_576,
     requestTimeout: 30_000,
+  });
+
+  app.addHook('onRequest', async (_request, reply) => {
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('X-Frame-Options', 'DENY');
+    reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+    reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    reply.header('Cross-Origin-Resource-Policy', 'same-site');
+    reply.header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+    if (options.environment.nodeEnv === 'production') {
+      reply.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
   });
 
   const ratePolicies: readonly { matches: (method: string, path: string) => boolean; policy: RateLimitPolicy }[] = [
@@ -35,9 +62,9 @@ export async function buildApiApp(options: BuildApiAppOptions): Promise<FastifyI
       policy: { key: 'guest-qr-initialize', limit: 20, windowMs: 15 * 60 * 1000 } },
     { matches: (method, path) => method === 'POST' && path === '/api/v1/guest/assistance',
       policy: { key: 'guest-assistance-create', limit: 20, windowMs: 60 * 1000 } },
-    { matches: (method, path) => method === 'POST' && /^\/api\/v1\/orders(?:\/|$)/.test(path),
+    { matches: (method, path) => method === 'POST' && /^\\/api\\/v1\\/orders(?:\\/|$)/.test(path),
       policy: { key: 'guest-order-mutation', limit: 60, windowMs: 60 * 1000 } },
-    { matches: (method, path) => method === 'POST' && /^\/api\/v1\/ai\//.test(path),
+    { matches: (method, path) => method === 'POST' && /^\\/api\\/v1\\/ai\\//.test(path),
       policy: { key: 'ai-invocation', limit: 20, windowMs: 60 * 1000 } },
   ];
 

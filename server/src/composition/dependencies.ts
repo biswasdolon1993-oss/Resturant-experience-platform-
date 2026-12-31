@@ -37,6 +37,11 @@ import { CentralAiManager } from '../../../src/ai/central-manager.ts';
 import { PostgresAiInvocationAuditSink } from '../../../src/infrastructure/postgres/ai-invocation-audit-sink.ts';
 import { PostgresRateLimitCounter } from '../../../src/infrastructure/postgres/rate-limit-counter.ts';
 import { SharedRateLimiter } from '../../../src/security/rate-limits.ts';
+import { PostgresOutboxRepository } from '../../../src/infrastructure/postgres/outbox-repository.ts';
+import { PostgresConsumerEventRepository } from '../../../src/infrastructure/postgres/consumer-event-repository.ts';
+import { KitchenOrderSubmittedConsumer } from '../../../src/infrastructure/postgres/kitchen-order-submitted-consumer.ts';
+import { OrderingTicketStatusConsumer } from '../../../src/infrastructure/postgres/ordering-ticket-status-consumer.ts';
+import { OutboxRelay } from '../workers/outbox-relay.ts';
 
 export interface ApiDependencies {
   readonly database: Database;
@@ -55,6 +60,7 @@ export interface ApiDependencies {
   readonly rateLimiter?: SharedRateLimiter;
   readonly kitchenTickets?: PostgresKitchenTicketRepository;
   readonly kitchenAssignments?: PostgresKitchenStationAssignmentRepository;
+  readonly outboxRelay: OutboxRelay;
   close(): Promise<void>;
 }
 
@@ -91,6 +97,14 @@ export async function createApiDependencies(environment: ApiEnvironment): Promis
     const managerDashboard = new ManagerDashboardService(managerDashboardRepository);
     const centralAiManager = new CentralAiManager(new PostgresAiInvocationAuditSink(database));
     const rateLimiter = new SharedRateLimiter(new PostgresRateLimitCounter(database), environment.rateLimitIdentitySecret ?? environment.guestSessionSigningSecret);
+    const outboxRelay = new OutboxRelay({
+      outbox: new PostgresOutboxRepository(database),
+      kitchen: new KitchenOrderSubmittedConsumer(
+        new PostgresConsumerEventRepository(database),
+        new PostgresKitchenTicketRepository(),
+      ),
+      ordering: new OrderingTicketStatusConsumer(new PostgresConsumerEventRepository(database)),
+    });
     const ordering = new OrderingService(
       new PostgresOrderRepository(database), catalog, () => new Date(),
       (context, serviceUnitId, transaction) => floor.canAccessServiceUnitInTransaction(context, serviceUnitId, transaction),
@@ -155,6 +169,7 @@ export async function createApiDependencies(environment: ApiEnvironment): Promis
       staffAuthentication, staffContextResolver, assistance, waiterTasks, floor, floorMap, managerDashboard, centralAiManager, rateLimiter,
       kitchenTickets: new PostgresKitchenTicketRepository(),
       kitchenAssignments: new PostgresKitchenStationAssignmentRepository(database),
+      outboxRelay,
       async close(): Promise<void> {
         if (!closePromise) closePromise = database.close();
         await closePromise;

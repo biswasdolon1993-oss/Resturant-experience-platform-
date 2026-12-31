@@ -96,22 +96,38 @@ export async function registerStaffOAuthRoutes(
     const sealed=cookie(request,STATE_COOKIE);
     const transaction=openOAuthTransaction(sealed,state,environment.oauthStateSecret);
     clearStateCookie(reply,providerName);
-    if(!transaction||transaction.provider!==config.provider||typeof code!=='string'||code.length<1||code.length>4096){
+    if(typeof params.error==='string'){
+      request.log.warn({provider:providerName,stage:'provider_authorization'},'Staff OAuth authorization was not completed');
       return reply.code(302).header('Location',frontendRedirect(environment,'failed',providerName)).send();
     }
+    if(!transaction||transaction.provider!==config.provider||typeof code!=='string'||code.length<1||code.length>4096){
+      request.log.warn({
+        provider:providerName,
+        stage:'state_validation',
+        statePresent:typeof state==='string'&&state.length>0,
+        stateCookiePresent:typeof sealed==='string'&&sealed.length>0,
+        codePresent:typeof code==='string'&&code.length>0,
+      },'Staff OAuth callback transaction was rejected');
+      return reply.code(302).header('Location',frontendRedirect(environment,'failed',providerName)).send();
+    }
+    let stage='token_exchange';
     try{
       const exchanged=await exchanger.exchange({
         provider:config.provider,code,redirectUri:config.redirectUri,
         ...(config.provider==='GOOGLE'?{codeVerifier:transaction.codeVerifier}:{}),
         config:config.exchange,
       });
+      stage='id_token_verification';
       const identity=await verifier.verify({
         provider:config.provider,idToken:exchanged.idToken,clientId:config.clientId,expectedNonce:transaction.nonce,
       });
+      stage='identity_validation';
       if(identity.provider!==config.provider||!identity.subject||identity.subject.length>255){
+        request.log.warn({provider:providerName,stage},'Staff OAuth provider identity was rejected');
         return reply.code(302).header('Location',frontendRedirect(environment,'failed',providerName)).send();
       }
       if(transaction.linkAccountId){
+        stage='account_linking';
         if(!dependencies.staffOAuthIdentities)return reply.code(503).send({code:'UNAVAILABLE',message:'Account linking is unavailable.'});
         await dependencies.staffOAuthIdentities.linkToAuthenticatedAccount({
           accountId:transaction.linkAccountId,provider:config.provider,subject:identity.subject,
@@ -119,12 +135,19 @@ export async function registerStaffOAuthRoutes(
         });
         return reply.code(302).header('Location',frontendRedirect(environment,'linked',providerName)).send();
       }
+      stage='staff_account_lookup';
       if(!dependencies.staffOAuthAuthentication)return reply.code(503).send({code:'UNAVAILABLE',message:'Social sign-in is unavailable.'});
       const session=await dependencies.staffOAuthAuthentication.login(config.provider,identity.subject);
       if(!session)return reply.code(302).header('Location',frontendRedirect(environment,'not-linked',providerName)).send();
+      stage='staff_session_creation';
       setStaffSession(reply,session.token,session.absoluteExpiresAt);
       return reply.code(302).header('Location',frontendRedirect(environment,'success',providerName)).send();
-    }catch{
+    }catch(error){
+      request.log.warn({
+        provider:providerName,
+        stage,
+        errorType:error instanceof Error?error.name:'UnknownError',
+      },'Staff OAuth callback failed');
       return reply.code(302).header('Location',frontendRedirect(environment,'failed',providerName)).send();
     }
   };

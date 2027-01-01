@@ -46,7 +46,7 @@ test('requires independent fingerprint and face assertions before creating a ses
     managerId: 'VYR-MGR-A1B2C3D4', deviceId: 'device-1', challengeId: 'challenge-1',
     challenge: 'A'.repeat(43), pin: '1234',
     fingerprintAssertion: { signed: 'fingerprint' }, faceAssertion: { signed: 'face' },
-  }), /could not be authenticated/);
+  }), /could not be completed/);
   assert.ok(calls.includes('FINGERPRINT'));
   assert.ok(calls.includes('FACE'));
   assert.ok(!calls.includes('session'));

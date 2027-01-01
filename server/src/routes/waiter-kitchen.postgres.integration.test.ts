@@ -223,6 +223,9 @@ test('waiter and kitchen HTTP workflows against live PostgreSQL', {
       databaseUrl: connectionString!, guestSessionSigningSecret: signingSecret, staffWebOrigins: [origin],
       deviceVerificationMode: 'disabled', networkVerificationMode: 'disabled',
       rateLimitIdentitySecret: signingSecret, staffIdHmacSecret: signingSecret,
+      managerRegistrationOtpPepper: signingSecret,
+      webauthnRpId: 'localhost',
+      webauthnExpectedOrigin: 'http://localhost:3000',
     });
     app = await buildApiApp({
       environment: { nodeEnv: 'test', logLevel: 'silent', guestSessionSigningSecret: signingSecret, staffWebOrigins: [origin] },

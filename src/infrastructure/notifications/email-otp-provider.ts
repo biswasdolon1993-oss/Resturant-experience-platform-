@@ -1,4 +1,3 @@
-import { isIP } from 'node:net';
 import { ApplicationError } from '../../shared-kernel/errors.js';
 
 export interface ManagerOtpEmail {

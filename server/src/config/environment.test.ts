@@ -8,6 +8,15 @@ const base = {
   STAFF_ID_HMAC_SECRET: 'test-staff-id-hmac-secret-material-at-least-32-bytes',
 };
 
+const productionManagerRegistration = {
+  MANAGER_REGISTRATION_OTP_PEPPER: 'dedicated-manager-otp-pepper-test-material-32-bytes',
+  MANAGER_OTP_EMAIL_ENDPOINT: 'https://mail.example.test/send',
+  MANAGER_OTP_EMAIL_API_KEY: 'test-mail-provider-key',
+  MANAGER_OTP_EMAIL_FROM: 'no-reply@example.test',
+  WEBAUTHN_RP_ID: 'app.example.test',
+  WEBAUTHN_EXPECTED_ORIGIN: 'https://app.example.test',
+};
+
 test('development defaults device and network verification to explicitly disabled', () => {
   const environment = loadApiEnvironment({ ...base, NODE_ENV: 'development' });
   assert.equal(environment.deviceVerificationMode, 'disabled');
@@ -17,6 +26,7 @@ test('development defaults device and network verification to explicitly disable
 test('production defaults device and network verification to required', () => {
   const environment = loadApiEnvironment({
     ...base,
+    ...productionManagerRegistration,
     NODE_ENV: 'production',
     STAFF_WEB_ORIGINS: 'https://app.example.test',
     RATE_LIMIT_IDENTITY_SECRET: 'separate-rate-limit-secret-material-at-least-32-bytes',
@@ -28,6 +38,7 @@ test('production defaults device and network verification to required', () => {
 test('production can only disable verification through explicit configuration', () => {
   const environment = loadApiEnvironment({
     ...base,
+    ...productionManagerRegistration,
     NODE_ENV: 'production',
     STAFF_WEB_ORIGINS: 'https://app.example.test',
     DEVICE_VERIFICATION_MODE: 'disabled',
@@ -52,6 +63,7 @@ test('invalid device or network verification modes fail configuration validation
 test('production rejects a missing dedicated rate-limit identity secret', () => {
   assert.throws(() => loadApiEnvironment({
     ...base,
+    ...productionManagerRegistration,
     NODE_ENV: 'production',
     STAFF_WEB_ORIGINS: 'https://app.example.test',
   }));

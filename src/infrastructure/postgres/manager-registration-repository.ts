@@ -81,7 +81,11 @@ const INVITATION_SELECT = `
 
 /** Transactional PostgreSQL implementation for Manager registration. */
 export class PostgresManagerRegistrationRepository implements ManagerRegistrationRepository {
-  constructor(private readonly database: Database) {}
+  private readonly database: Database;
+
+  constructor(database: Database) {
+    this.database = database;
+  }
 
   async issueInvitation(input: Parameters<ManagerRegistrationRepository['issueInvitation']>[0]): Promise<void> {
     await this.database.transaction(async (tx: SqlExecutor) => {

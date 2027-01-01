@@ -44,7 +44,7 @@ export class SimpleWebAuthnManagerLoginAdapter {
     } catch {
       throw new ApplicationError('VALIDATION_FAILED', 'WebAuthn expected origin is invalid.');
     }
-    if (!rpId || rpId.includes('/') || rpId.includes(':') || /\\s/.test(rpId) || origin.origin !== config.expectedOrigin ||
+    if (!rpId || rpId.includes('/') || rpId.includes(':') || /\s/.test(rpId) || origin.origin !== config.expectedOrigin ||
         (origin.protocol !== 'https:' && !(origin.protocol === 'http:' && origin.hostname === 'localhost')) ||
         (origin.hostname !== rpId && !origin.hostname.endsWith('.' + rpId))) {
       throw new ApplicationError('VALIDATION_FAILED', 'WebAuthn relying-party configuration is invalid.');

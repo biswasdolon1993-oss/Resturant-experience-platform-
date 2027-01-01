@@ -91,6 +91,8 @@ export async function buildApiApp(options: BuildApiAppOptions): Promise<FastifyI
 
   const ratePolicies: readonly { matches: (method: string, path: string) => boolean; policy: RateLimitPolicy }[] = [
     { matches: (method, path) => method === 'POST' && path === '/api/v1/manager-registration/otp/send',
+    { matches: (method, path) => method === 'GET' && path === '/api/v1/manager-registration/bootstrap',
+      policy: { key: 'manager-registration-bootstrap', limit: 20, windowMs: 15 * 60 * 1000 } },
       policy: { key: 'manager-registration-otp-send', limit: 5, windowMs: 15 * 60 * 1000 } },
     { matches: (method, path) => method === 'POST' && path === '/api/v1/manager-registration/otp/verify',
       policy: { key: 'manager-registration-otp-verify', limit: 10, windowMs: 15 * 60 * 1000 } },

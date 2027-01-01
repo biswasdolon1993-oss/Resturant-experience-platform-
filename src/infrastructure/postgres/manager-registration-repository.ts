@@ -22,6 +22,10 @@ interface InvitationRow extends QueryResultRow {
   webauthn_challenge: string | null;
   webauthn_challenge_expires_at: Date | string | null;
   webauthn_verified_at: Date | string | null;
+  webauthn_credential_id: string | null;
+  webauthn_public_key: Buffer | null;
+  webauthn_sign_count: string | number | null;
+  webauthn_transports: string[];
 }
 
 function nullableDate(value: Date | string | null): Date | null {

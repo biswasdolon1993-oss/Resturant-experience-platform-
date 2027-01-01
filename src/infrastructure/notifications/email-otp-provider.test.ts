@@ -32,17 +32,15 @@ test('Resend mailer sends the documented authentication header and transactional
   const headers = new Headers(requestInit?.headers);
   assert.equal(headers.get('authorization'), 'Bearer test-resend-key');
   assert.equal(headers.get('content-type'), 'application/json');
-  assert.equal(headers.get('authorization'), 'Bearer test-resend-key');
-
   const body = JSON.parse(String(requestInit?.body)) as {
     from: string;
-    to: Array<{ email: string; name: string }>;
+    to: string[];
     subject: string;
     html: string;
     text: string;
   };
   assert.deepEqual(body.from, 'Vyora <verified@example.com>');
-  assert.deepEqual(body.to, [{ email: 'manager@example.com', name: '<Manager & Owner>' }]);
+  assert.deepEqual(body.to, ['manager@example.com']);
   assert.match(body.subject, /MGR_123/);
   assert.match(body.html, /&lt;Manager &amp; Owner&gt;/);
   assert.match(body.text, /123456/);
@@ -68,7 +66,7 @@ test('Resend mailer rejects provider errors without exposing response details', 
 
 test('Resend mailer rejects invalid endpoint and invalid OTP before sending', async () => {
   assert.throws(() => createHttpEmailOtpMailer({
-    endpointUrl: 'http://api.brevo.com/v3/smtp/email',
+    endpointUrl: 'http://api.resend.com/emails',
     apiKey: 'test-resend-key',
     fromAddress: 'verified@example.com',
   }));

@@ -147,7 +147,7 @@ function normalizeName(value: unknown): string {
 }
 
 function validateToken(value: unknown): string {
-  if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(value)) {
+  if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{32}$/.test(value)) {
     throw new ApplicationError('NOT_FOUND', 'Manager invitation is invalid or unavailable.');
   }
   return value;

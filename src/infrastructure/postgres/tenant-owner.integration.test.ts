@@ -81,9 +81,22 @@ test('tenant-level Owner invariants hold in PostgreSQL', {
         [secondTenantId, otherTenantAccountId, 'other-tenant-' + otherTenantAccountId + '@example.test', 'integration-only-placeholder-hash'],
       );
 
+      const ownerActivationRegistryId = randomUUID();
       await tx.query(
-        'INSERT INTO tenant_owners (tenant_id, account_id) VALUES ($1, $2)',
-        [tenantId, ownerAccountId],
+        `INSERT INTO staff_id_registry
+          (registry_id, tenant_id, outlet_id, invitation_kind,
+           identifier_fingerprint, fingerprint_key_version, activation_secret_hash,
+           permitted_role, status, expires_at, redeemed_account_id, redeemed_at)
+         VALUES ($1,$2,$3,'OWNER_ACTIVATION',$4,1,$5,'owner','REDEEMED',
+                 now() + interval '1 day',$6,now())`,
+        [ownerActivationRegistryId, tenantId, firstOutletId, 'a'.repeat(64),
+          '$argon2id$integration-test-placeholder', ownerAccountId],
+      );
+      await tx.query(
+        `INSERT INTO tenant_owners
+          (tenant_id, account_id, activation_registry_id, activation_outlet_id)
+         VALUES ($1,$2,$3,$4)`,
+        [tenantId, ownerAccountId, ownerActivationRegistryId, firstOutletId],
       );
       await tx.query(
         `INSERT INTO staff_outlet_memberships

@@ -95,7 +95,7 @@ export async function buildApiApp(options: BuildApiAppOptions): Promise<FastifyI
     { matches: (method, path) => method === 'POST' && path === '/api/v1/manager-registration/otp/verify',
       policy: { key: 'manager-registration-otp-verify', limit: 10, windowMs: 15 * 60 * 1000 } },
     { matches: (method, path) => method === 'POST' && /^\\/api\\/v1\\/manager-registration\\/(?:webauthn\\/(?:options|verify)|complete)$/.test(path),
-      policy: { key: 'manager-registration-security', limit: 10, windowMs: 15 * 60 * 1000 } },
+    { matches: (method, path) => method === 'POST' && /^\/api\/v1\/manager-registration\/(?:webauthn\/(?:options|verify)|complete)$/.test(path),
     { matches: (method, path) => method === 'POST' && path === '/api/v1/manager-registration/invitations',
       policy: { key: 'manager-registration-invite', limit: 10, windowMs: 15 * 60 * 1000 } },
     { matches: (method, path) => method === 'POST' && path === '/api/v1/staff/login',

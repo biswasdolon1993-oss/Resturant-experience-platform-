@@ -76,7 +76,7 @@ test('does not create a session for an invalid PIN', async () => {
   await assert.rejects(() => service.authenticate({
     managerId: 'VYR-MGR-A1B2C3D4', deviceId: 'device-1', challengeId: 'challenge-1',
     challenge: 'A'.repeat(43), pin: '1234',
-    fingerprintAssertion: { signed: 'fingerprint' }, faceAssertion: { signed: 'face' },
+    fingerprintAssertion: { signed: 'fingerprint' }, faceAssertion: { signed: 'face' }, webauthnAssertion: { id: 'credential-1' },
   }));
   assert.ok(!calls.includes('session'));
 });
@@ -106,7 +106,7 @@ test('creates a session only when PIN, fingerprint and face all verify', async (
   const result = await service.authenticate({
     managerId: 'VYR-MGR-A1B2C3D4', deviceId: 'device-1', challengeId: 'challenge-1',
     challenge: 'A'.repeat(43), pin: '1234',
-    fingerprintAssertion: { signed: 'fingerprint' }, faceAssertion: { signed: 'face' },
+    fingerprintAssertion: { signed: 'fingerprint' }, faceAssertion: { signed: 'face' }, webauthnAssertion: { id: 'credential-1' },
   });
   assert.equal(result.sessionId, 'session-1');
   assert.deepEqual(calls.filter((x) => x === 'FINGERPRINT' || x === 'FACE').sort(), ['FACE','FINGERPRINT']);

@@ -34,7 +34,7 @@ export interface ManagerLoginWebAuthnCredential {
 
 export interface ManagerLoginRepository {
   findByManagerId(managerId: string): Promise<ManagerLoginIdentity | null>;
-  listWebAuthnCredentials(accountId: string): Promise<readonly ManagerLoginWebAuthnCredential[]>;
+  listWebAuthnCredentials(input: { tenantId: string; accountId: string }): Promise<readonly ManagerLoginWebAuthnCredential[]>;
   updateWebAuthnSignCount(input: { accountId: string; credentialId: string; expectedSignCount: number; newSignCount: number; at: Date }): Promise<boolean>;
   createChallenge(input: {
     managerId: string;
@@ -130,7 +130,7 @@ export function createManagerLoginService(dependencies: ManagerLoginDependencies
     }
     const identity = await dependencies.repository.findByManagerId(managerId);
     if (!identity || identity.role !== 'manager' || identity.accountStatus !== 'ACTIVE' || identity.membershipStatus !== 'ACTIVE') throw new ApplicationError('UNAUTHENTICATED', GENERIC_DENIAL);
-    const credentials = await dependencies.repository.listWebAuthnCredentials(identity.accountId);
+    const credentials = await dependencies.repository.listWebAuthnCredentials({ tenantId: identity.tenantId, accountId: identity.accountId });
     if (!credentials.length) throw new ApplicationError('UNAUTHENTICATED', GENERIC_DENIAL);
     const nonce = randomBytes(32).toString('base64url');
     const challenge = await dependencies.repository.createChallenge({
@@ -228,6 +228,7 @@ export function createManagerLoginService(dependencies: ManagerLoginDependencies
     if (!consumed) throw new ApplicationError('UNAUTHENTICATED', GENERIC_DENIAL);
 
     const counterUpdated = await dependencies.repository.updateWebAuthnSignCount({
+      tenantId: identity.tenantId,
       accountId: identity.accountId,
       credentialId: credential.credentialId,
       expectedSignCount: credential.signCount,

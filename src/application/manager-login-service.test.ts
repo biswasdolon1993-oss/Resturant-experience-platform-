@@ -15,7 +15,7 @@ function fixture(overrides: Record<string, unknown> = {}) {
       findByManagerId: async () => identity,
       createChallenge: async (input: {managerId:string;deviceId:string;nonceHash:string;expiresAt:Date;at:Date}) => ({
         challengeId: 'challenge-1', managerId: input.managerId, deviceId: input.deviceId,
-        nonce: 'A'.repeat(43), expiresAt: input.expiresAt,
+        expiresAt: input.expiresAt,
       }),
       consumeChallenge: async () => { calls.push('consume'); return true; },
     },
@@ -88,4 +88,21 @@ test('refuses suspended or non-manager memberships', async () => {
     fingerprintAssertion: { signed: 'fingerprint' }, faceAssertion: { signed: 'face' },
   }));
   assert.ok(!calls.includes('session'));
+});
+
+test('creates a session only when PIN, fingerprint and face all verify', async () => {
+  const { service, calls } = fixture({
+    biometricVerifier: { verify: async (input: {modality:'FINGERPRINT'|'FACE'}) => {
+      calls.push(input.modality); return true;
+    } },
+  });
+  const result = await service.authenticate({
+    managerId: 'VYR-MGR-A1B2C3D4', deviceId: 'device-1', challengeId: 'challenge-1',
+    challenge: 'A'.repeat(43), pin: '1234',
+    fingerprintAssertion: { signed: 'fingerprint' }, faceAssertion: { signed: 'face' },
+  });
+  assert.equal(result.sessionId, 'session-1');
+  assert.deepEqual(calls.filter((x) => x === 'FINGERPRINT' || x === 'FACE').sort(), ['FACE','FINGERPRINT']);
+  assert.ok(calls.includes('consume'));
+  assert.ok(calls.includes('session'));
 });

@@ -22,7 +22,6 @@ export interface ManagerLoginChallenge {
   readonly challengeId: string;
   readonly managerId: string;
   readonly deviceId: string;
-  readonly nonce: string;
   readonly expiresAt: Date;
 }
 
@@ -124,7 +123,7 @@ export function createManagerLoginService(dependencies: ManagerLoginDependencies
     });
     if (!challenge || typeof challenge.challengeId !== 'string' ||
         challenge.managerId !== managerId || challenge.deviceId !== deviceId ||
-        challenge.nonce !== nonce || challenge.expiresAt.getTime() <= at.getTime()) {
+        challenge.expiresAt.getTime() <= at.getTime()) {
       throw new ApplicationError('INTERNAL', 'Authentication challenge could not be created.');
     }
     return Object.freeze({

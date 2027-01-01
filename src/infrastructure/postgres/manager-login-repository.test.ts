@@ -113,3 +113,37 @@ test('createChallenge rejects when no eligible active Manager membership exists'
     /could not be completed/,
   );
 });
+
+test('listWebAuthnCredentials loads only persisted passkey public material', async () => {
+  const db = new FakeDatabase();
+  db.handler = () => result([{
+    credential_id: 'credential-1',
+    public_key: Buffer.alloc(64, 7),
+    sign_count: '4',
+    transports: ['internal'],
+  } as unknown as QueryResultRow]);
+  const credentials = await new PostgresManagerLoginRepository(db).listWebAuthnCredentials('account-1');
+  assert.equal(credentials.length, 1);
+  assert.equal(credentials[0]?.credentialId, 'credential-1');
+  assert.equal(credentials[0]?.signCount, 4);
+  assert.deepEqual(credentials[0]?.transports, ['internal']);
+  assert.match(db.calls[0].sql, /FROM staff_webauthn_credentials/);
+  assert.deepEqual(db.calls[0].values, ['account-1']);
+});
+
+test('updateWebAuthnSignCount uses compare-and-swap to prevent concurrent replay updates', async () => {
+  const db = new FakeDatabase();
+  db.handler = () => result([{ credential_id: 'credential-1' } as unknown as QueryResultRow]);
+  const at = new Date('2027-01-01T00:00:30.000Z');
+  const updated = await new PostgresManagerLoginRepository(db).updateWebAuthnSignCount({
+    accountId: 'account-1',
+    credentialId: 'credential-1',
+    expectedSignCount: 4,
+    newSignCount: 5,
+    at,
+  });
+  assert.equal(updated, true);
+  assert.match(db.calls[0].sql, /sign_count=\$3/);
+  assert.match(db.calls[0].sql, /RETURNING credential_id/);
+  assert.deepEqual(db.calls[0].values, ['account-1', 'credential-1', 4, 5, at]);
+});

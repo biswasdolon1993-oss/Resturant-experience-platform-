@@ -13,10 +13,12 @@ interface ApiError {
   readonly message?: string;
 }
 
+const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? '').replace(/\\/+$/, '');
+
 async function api<T>(path: string, body?: unknown): Promise<T> {
-  const response = await fetch(path, {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
     method: body === undefined ? 'GET' : 'POST',
-    credentials: 'same-origin',
+    credentials: 'include',
     cache: 'no-store',
     headers: body === undefined ? { Accept: 'application/json' } : {
       Accept: 'application/json',

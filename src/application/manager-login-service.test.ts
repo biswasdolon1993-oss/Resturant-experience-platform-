@@ -10,8 +10,7 @@ function fixture(overrides: Record<string, unknown> = {}) {
     credentialVersion: 1, accountStatus: 'ACTIVE' as const,
     membershipStatus: 'ACTIVE' as const, role: 'manager',
   };
-  const service = createManagerLoginService({
-    repository: {
+  const repository = {
       findByManagerId: async () => identity,
       listWebAuthnCredentials: async () => [{ credentialId: 'credential-1', publicKey: new Uint8Array(64), signCount: 0, transports: ['internal'] }],
       updateWebAuthnSignCount: async () => true,
@@ -20,7 +19,10 @@ function fixture(overrides: Record<string, unknown> = {}) {
         expiresAt: input.expiresAt,
       }),
       consumeChallenge: async () => { calls.push('consume'); return true; },
-    },
+    };
+  const { repository: repositoryOverrides, ...dependencyOverrides } = overrides;
+  const service = createManagerLoginService({
+    repository: { ...repository, ...(repositoryOverrides as Record<string, unknown> | undefined) },
     webauthn: {
       issueAuthenticationOptions: async () => ({ challenge: 'A'.repeat(43), userVerification: 'required' }),
       verifyAuthentication: async () => ({ credentialId: 'credential-1', newSignCount: 0, userVerified: true as const, deviceType: 'multiDevice' as const, backedUp: true }),
@@ -34,7 +36,7 @@ function fixture(overrides: Record<string, unknown> = {}) {
       return { sessionId: 'session-1', token: 'a'.repeat(43), idleExpiresAt: 1000, absoluteExpiresAt: 2000 };
     } },
     now: () => new Date('2027-01-01T00:00:00.000Z'),
-    ...overrides,
+    ...dependencyOverrides,
   } as never);
   return { service, calls };
 }

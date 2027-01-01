@@ -13,6 +13,7 @@ import { registerWaiterRoutes } from './routes/waiter.ts';
 import { registerKitchenRoutes } from './routes/kitchen.ts';
 import { registerFloorManagerRoutes } from './routes/floor-manager.ts';
 import { registerAiRoutes } from './routes/ai.ts';
+import { registerManagerRegistrationRoutes } from './routes/manager-registration.ts';
 import type { RateLimitPolicy } from '../../src/security/rate-limits.ts';
 
 export interface BuildApiAppOptions {
@@ -36,6 +37,11 @@ export async function buildApiApp(options: BuildApiAppOptions): Promise<FastifyI
           'req.body.qrSecret',
           'req.body.token',
           'req.body.sessionToken',
+          'req.body.invitationToken',
+          'req.body.otp',
+          'req.body.pin',
+          'req.body.credential',
+          'req.body.authorizedEmail',
         ],
         censor: '[REDACTED]',
       },
@@ -84,6 +90,14 @@ export async function buildApiApp(options: BuildApiAppOptions): Promise<FastifyI
   });
 
   const ratePolicies: readonly { matches: (method: string, path: string) => boolean; policy: RateLimitPolicy }[] = [
+    { matches: (method, path) => method === 'POST' && path === '/api/v1/manager-registration/otp/send',
+      policy: { key: 'manager-registration-otp-send', limit: 5, windowMs: 15 * 60 * 1000 } },
+    { matches: (method, path) => method === 'POST' && path === '/api/v1/manager-registration/otp/verify',
+      policy: { key: 'manager-registration-otp-verify', limit: 10, windowMs: 15 * 60 * 1000 } },
+    { matches: (method, path) => method === 'POST' && /^\\/api\\/v1\\/manager-registration\\/(?:webauthn\\/(?:options|verify)|complete)$/.test(path),
+      policy: { key: 'manager-registration-security', limit: 10, windowMs: 15 * 60 * 1000 } },
+    { matches: (method, path) => method === 'POST' && path === '/api/v1/manager-registration/invitations',
+      policy: { key: 'manager-registration-invite', limit: 10, windowMs: 15 * 60 * 1000 } },
     { matches: (method, path) => method === 'POST' && path === '/api/v1/staff/login',
       policy: { key: 'staff-login', limit: 10, windowMs: 15 * 60 * 1000 } },
     { matches: (method, path) => method === 'GET' && /^\/api\/v1\/staff\/oauth\/(google|apple)\/start$/.test(path),
@@ -140,6 +154,7 @@ export async function buildApiApp(options: BuildApiAppOptions): Promise<FastifyI
   await registerKitchenRoutes(app, options.dependencies, options.environment);
   await registerFloorManagerRoutes(app, options.dependencies, options.environment);
   await registerAiRoutes(app, options.dependencies, options.environment.guestSessionSigningSecret, options.environment);
+  await registerManagerRegistrationRoutes(app, options.dependencies, options.environment);
 
   app.addHook('onClose', async () => {
     await options.dependencies.close();

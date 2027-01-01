@@ -198,7 +198,7 @@ export function createManagerRegistrationService(dependencies: ManagerRegistrati
       const email = normalizeEmail(input.authorizedEmail);
       const token = randomBytes(24).toString('base64url');
       const activationSecretHash = await dependencies.registryCrypto.hashActivationSecret(token);
-      const managerId = 'VYR-MGR-' + randomInt(0, 0x1000000).toString(16).toUpperCase().padStart(6, '0');
+      const managerId = 'VYR-MGR-' + randomInt(0, 0x100000000).toString(16).toUpperCase().padStart(8, '0');
       const issuedAt = now();
       const expiresAt = new Date(issuedAt.getTime() + INVITATION_TTL_MS);
       await dependencies.repository.issueInvitation({

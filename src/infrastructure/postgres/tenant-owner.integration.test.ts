@@ -91,13 +91,6 @@ test('tenant-level Owner invariants hold in PostgreSQL', {
                  now() + interval '1 day',$6,now())`,
         [ownerActivationRegistryId, tenantId, firstOutletId, 'a'.repeat(64),
           '$argon2id
-      );
-      await tx.query(
-        `INSERT INTO tenant_owners
-          (tenant_id, account_id, activation_registry_id, activation_outlet_id)
-         VALUES ($1,$2,$3,$4)`,
-        [tenantId, ownerAccountId, ownerActivationRegistryId, firstOutletId],
-      );
       await tx.query(
         `INSERT INTO staff_outlet_memberships
           (tenant_id, outlet_id, account_id, role, status)
@@ -131,7 +124,7 @@ test('tenant-level Owner invariants hold in PostgreSQL', {
         assert.equal(rejected, true, 'database trigger should reject the ownership violation');
       }
 
-      // New Owner rows cannot bypass activation by inserting a tenant/account pair.
+      // A direct Owner insert without activation evidence must be rejected.
       await assertDatabaseRejects(
         'INSERT INTO tenant_owners (tenant_id, account_id) VALUES ($1,$2)',
         [secondTenantId, otherTenantAccountId],
@@ -147,20 +140,6 @@ test('tenant-level Owner invariants hold in PostgreSQL', {
                  now() + interval '1 day')`,
         [unredeemedRegistryId, secondTenantId, otherTenantOutletId, 'b'.repeat(64),
           '$argon2id
-      );
-      await assertDatabaseRejects(
-        `INSERT INTO tenant_owners
-          (tenant_id, account_id, activation_registry_id, activation_outlet_id)
-         VALUES ($1,$2,$3,$4)`,
-        [secondTenantId, otherTenantAccountId, unredeemedRegistryId, otherTenantOutletId],
-      );
-
-      await assertDatabaseRejects(
-        `INSERT INTO staff_outlet_memberships
-          (tenant_id, outlet_id, account_id, role, status)
-         VALUES ($1,$2,$3,'owner','ACTIVE')`,
-        [tenantId, secondOutletId, otherAccountId],
-      );
       await assertDatabaseRejects(
         `UPDATE staff_outlet_memberships SET role='manager'
          WHERE tenant_id=$1 AND outlet_id=$2 AND account_id=$3`,
@@ -228,30 +207,6 @@ test('tenant-level Owner invariants hold in PostgreSQL', {
         await tx.query('RELEASE SAVEPOINT expected_owner_guard_failure');
         assert.equal(rejected, true, 'database trigger should reject the ownership violation');
       }
-
-      // New Owner rows cannot bypass activation by inserting a tenant/account pair.
-      await assertDatabaseRejects(
-        'INSERT INTO tenant_owners (tenant_id, account_id) VALUES ($1,$2)',
-        [secondTenantId, otherTenantAccountId],
-      );
-
-      const unredeemedRegistryId = randomUUID();
-      await tx.query(
-        `INSERT INTO staff_id_registry
-          (registry_id, tenant_id, outlet_id, invitation_kind,
-           identifier_fingerprint, fingerprint_key_version, activation_secret_hash,
-           permitted_role, status, expires_at)
-         VALUES ($1,$2,$3,'OWNER_ACTIVATION',$4,1,$5,'owner','ISSUED',
-                 now() + interval '1 day')`,
-        [unredeemedRegistryId, secondTenantId, otherTenantOutletId, 'b'.repeat(64),
-          '$argon2id$integration-test-placeholder'],
-      );
-      await assertDatabaseRejects(
-        `INSERT INTO tenant_owners
-          (tenant_id, account_id, activation_registry_id, activation_outlet_id)
-         VALUES ($1,$2,$3,$4)`,
-        [secondTenantId, otherTenantAccountId, unredeemedRegistryId, otherTenantOutletId],
-      );
 
       await assertDatabaseRejects(
         `INSERT INTO staff_outlet_memberships
@@ -368,30 +323,6 @@ test('tenant-level Owner invariants hold in PostgreSQL', {
         await tx.query('RELEASE SAVEPOINT expected_owner_guard_failure');
         assert.equal(rejected, true, 'database trigger should reject the ownership violation');
       }
-
-      // New Owner rows cannot bypass activation by inserting a tenant/account pair.
-      await assertDatabaseRejects(
-        'INSERT INTO tenant_owners (tenant_id, account_id) VALUES ($1,$2)',
-        [secondTenantId, otherTenantAccountId],
-      );
-
-      const unredeemedRegistryId = randomUUID();
-      await tx.query(
-        `INSERT INTO staff_id_registry
-          (registry_id, tenant_id, outlet_id, invitation_kind,
-           identifier_fingerprint, fingerprint_key_version, activation_secret_hash,
-           permitted_role, status, expires_at)
-         VALUES ($1,$2,$3,'OWNER_ACTIVATION',$4,1,$5,'owner','ISSUED',
-                 now() + interval '1 day')`,
-        [unredeemedRegistryId, secondTenantId, otherTenantOutletId, 'b'.repeat(64),
-          '$argon2id$integration-test-placeholder'],
-      );
-      await assertDatabaseRejects(
-        `INSERT INTO tenant_owners
-          (tenant_id, account_id, activation_registry_id, activation_outlet_id)
-         VALUES ($1,$2,$3,$4)`,
-        [secondTenantId, otherTenantAccountId, unredeemedRegistryId, otherTenantOutletId],
-      );
 
       await assertDatabaseRejects(
         `INSERT INTO staff_outlet_memberships

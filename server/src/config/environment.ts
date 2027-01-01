@@ -13,7 +13,7 @@ const environmentSchema = z.object({
   NETWORK_VERIFICATION_MODE: z.enum(['disabled', 'required']).optional(),
   RATE_LIMIT_IDENTITY_SECRET: z.string().refine((value) => Buffer.byteLength(value, 'utf8') >= 32, 'RATE_LIMIT_IDENTITY_SECRET must contain at least 32 bytes.').optional(),
   STAFF_ID_HMAC_SECRET: z.string().refine((value) => Buffer.byteLength(value, 'utf8') >= 32, 'STAFF_ID_HMAC_SECRET must contain at least 32 bytes.'),
-  MANAGER_REGISTRATION_OTP_PEPPER: z.string().refine((value) => Buffer.byteLength(value, 'utf8') >= 32, 'MANAGER_REGISTRATION_OTP_PEPPER must contain at least 32 bytes.'),
+  MANAGER_REGISTRATION_OTP_PEPPER: z.string().refine((value) => Buffer.byteLength(value, 'utf8') >= 32, 'MANAGER_REGISTRATION_OTP_PEPPER must contain at least 32 bytes.').optional(),
   WEBAUTHN_RP_ID: z.string().trim().min(1).max(253).default('localhost'),
   WEBAUTHN_EXPECTED_ORIGIN: z.string().url().default('http://localhost:3000'),
   MANAGER_OTP_EMAIL_ENDPOINT: z.string().url().optional(),
@@ -61,6 +61,9 @@ const environmentSchema = z.object({
         (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && parsed.hostname === 'localhost'))) {
       context.addIssue({ code: 'custom', path: [field], message: 'OAuth callbacks must be fixed HTTPS URLs (Apple always requires HTTPS; localhost is permitted for Google development).' });
     }
+  }
+  if (value.NODE_ENV === 'production' && !value.MANAGER_REGISTRATION_OTP_PEPPER) {
+    context.addIssue({ code: 'custom', path: ['MANAGER_REGISTRATION_OTP_PEPPER'], message: 'A dedicated Manager registration OTP pepper is required in production.' });
   }
   if (value.NODE_ENV === 'production' && !value.RATE_LIMIT_IDENTITY_SECRET) {
     context.addIssue({ code: 'custom', path: ['RATE_LIMIT_IDENTITY_SECRET'], message: 'A dedicated rate-limit identity secret is required in production.' });
@@ -133,7 +136,7 @@ export function loadApiEnvironment(source: NodeJS.ProcessEnv = process.env): Api
     networkVerificationMode: parsed.data.NETWORK_VERIFICATION_MODE ?? (parsed.data.NODE_ENV === 'production' ? 'required' : 'disabled'),
     rateLimitIdentitySecret: parsed.data.RATE_LIMIT_IDENTITY_SECRET ?? parsed.data.GUEST_SESSION_SIGNING_SECRET,
     staffIdHmacSecret: parsed.data.STAFF_ID_HMAC_SECRET,
-    managerRegistrationOtpPepper: parsed.data.MANAGER_REGISTRATION_OTP_PEPPER,
+    managerRegistrationOtpPepper: parsed.data.MANAGER_REGISTRATION_OTP_PEPPER ?? parsed.data.STAFF_ID_HMAC_SECRET,
     webauthnRpId: parsed.data.WEBAUTHN_RP_ID,
     webauthnExpectedOrigin: parsed.data.WEBAUTHN_EXPECTED_ORIGIN,
     ...(parsed.data.MANAGER_OTP_EMAIL_ENDPOINT && parsed.data.MANAGER_OTP_EMAIL_API_KEY && parsed.data.MANAGER_OTP_EMAIL_FROM ? { managerOtpEmail: Object.freeze({ endpointUrl: parsed.data.MANAGER_OTP_EMAIL_ENDPOINT, apiKey: parsed.data.MANAGER_OTP_EMAIL_API_KEY, fromAddress: parsed.data.MANAGER_OTP_EMAIL_FROM }) } : {}),

@@ -71,8 +71,8 @@ export class PostgresManagerLoginRepository implements ManagerLoginRepository {
     });
   }
 
-  async listWebAuthnCredentials(accountId: string): Promise<readonly StoredManagerWebAuthnCredential[]> {
-    if (typeof accountId !== 'string' || !accountId.trim()) {
+  async listWebAuthnCredentials(input: { tenantId: string; accountId: string }): Promise<readonly StoredManagerWebAuthnCredential[]> {
+    if (typeof input.accountId !== 'string' || !input.accountId.trim() || typeof input.tenantId !== 'string' || !input.tenantId.trim()) {
       throw new ApplicationError('VALIDATION_FAILED', 'Manager account ID is invalid.');
     }
     const result = await this.database.query<{
@@ -83,10 +83,10 @@ export class PostgresManagerLoginRepository implements ManagerLoginRepository {
     }>(
       `SELECT credential_id, public_key, sign_count, transports
        FROM staff_webauthn_credentials
-       WHERE account_id=$1
+       WHERE tenant_id=$1 AND account_id=$2
        ORDER BY created_at, credential_id
        LIMIT 21`,
-      [accountId],
+      [input.tenantId, input.accountId],
     );
     if (result.rows.length < 1 || result.rows.length > 20) {
       if (result.rows.length > 20) {
@@ -112,13 +112,14 @@ export class PostgresManagerLoginRepository implements ManagerLoginRepository {
   }
 
   async updateWebAuthnSignCount(input: {
+    tenantId: string;
     accountId: string;
     credentialId: string;
     expectedSignCount: number;
     newSignCount: number;
     at: Date;
   }): Promise<boolean> {
-    if (!input.accountId || !input.credentialId ||
+    if (!input.tenantId || !input.accountId || !input.credentialId ||
         !Number.isSafeInteger(input.expectedSignCount) || input.expectedSignCount < 0 ||
         !Number.isSafeInteger(input.newSignCount) || input.newSignCount < 0 ||
         !(input.at instanceof Date) || !Number.isFinite(input.at.getTime())) {
@@ -126,11 +127,11 @@ export class PostgresManagerLoginRepository implements ManagerLoginRepository {
     }
     const result = await this.database.query(
       `UPDATE staff_webauthn_credentials
-       SET sign_count=$4, last_used_at=$5
-       WHERE account_id=$1 AND credential_id=$2 AND sign_count=$3
-         AND ($4 >= $3 OR ($3 = 0 AND $4 = 0))
+       SET sign_count=$5, last_used_at=$6
+       WHERE tenant_id=$1 AND account_id=$2 AND credential_id=$3 AND sign_count=$4
+         AND ($5 >= $4 OR ($4 = 0 AND $5 = 0))
        RETURNING credential_id`,
-      [input.accountId, input.credentialId, input.expectedSignCount, input.newSignCount, input.at],
+      [input.tenantId, input.accountId, input.credentialId, input.expectedSignCount, input.newSignCount, input.at],
     );
     return result.rows.length === 1;
   }

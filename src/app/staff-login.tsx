@@ -1,32 +1,22 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { API_BASE_URL } from '../lib/api-client';
 
-type DevicePlatform = 'android' | 'ios' | 'other';
 type RegistrationMode = 'staff' | 'owner';
 
-interface Props { error: string; notice: string }
+interface Props { error: string; notice: string; loading: boolean; onPasswordLogin: (identifier: string, password: string) => Promise<void> }
 
-export default function StaffLogin({ error, notice }: Props) {
-  const [platform, setPlatform] = useState<DevicePlatform>('other');
+export default function StaffLogin({ error, notice, loading, onPasswordLogin }: Props) {
   const [mode, setMode] = useState<RegistrationMode>('staff');
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
   const [staffName, setStaffName] = useState('');
   const [staffId, setStaffId] = useState('');
   const [activationCode, setActivationCode] = useState('');
   const [ownerActivationId, setOwnerActivationId] = useState('');
   const [accepted, setAccepted] = useState(false);
   const [localNotice, setLocalNotice] = useState('');
-
-  useEffect(() => {
-    const agent = navigator.userAgent || '';
-    if (/Android/i.test(agent)) setPlatform('android');
-    else if (/iPhone|iPad|iPod/i.test(agent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) setPlatform('ios');
-    else setPlatform('other');
-  }, []);
-
-  const googleAvailable = platform !== 'ios';
-  const appleAvailable = platform !== 'android';
 
   return (
     <main className="staff-shell staff-identity-shell">
@@ -43,10 +33,15 @@ export default function StaffLogin({ error, notice }: Props) {
         <div className="staff-identity-heading">
           <p className="eyebrow gold">IDENTITY VERIFICATION</p>
           <h2 id="identity-heading">Choose your account</h2>
-          <p>Continue with the identity provider available for your device.</p>
+          <p>Sign in with your existing staff credentials or a linked provider account.</p>
         </div>
+        <form className="staff-registration-form staff-password-login" onSubmit={(event: FormEvent<HTMLFormElement>) => { event.preventDefault(); void onPasswordLogin(identifier, password).then(() => setPassword('')); }}>
+          <label>STAFF EMAIL OR LOGIN ID<input required autoComplete="username" value={identifier} onChange={event => setIdentifier(event.target.value)} placeholder="Enter your staff email or login ID" /></label>
+          <label>PASSWORD<input required type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} placeholder="Enter your password" /></label>
+          <button type="submit" disabled={loading || !identifier.trim() || !password}>{loading ? 'Signing in…' : 'Sign in with password'}</button>
+        </form>
         <div className="staff-provider-grid">
-          <article className={googleAvailable ? 'staff-provider-card' : 'staff-provider-card staff-provider-unavailable'}>
+          <article className="staff-provider-card">
             <div className="staff-provider-title">
               <span className="staff-provider-logo staff-google-logo" aria-hidden="true">
                 <svg viewBox="0 0 48 48" role="img" aria-label="Google">
@@ -56,41 +51,26 @@ export default function StaffLogin({ error, notice }: Props) {
                   <path fill="#EA4335" d="M24 12.1c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 6.1 29.5 4 24 4A20 20 0 0 0 5.9 15.1l6.9 5.2C14.4 15.6 18.8 12.1 24 12.1Z"/>
                 </svg>
               </span>
-              <div><strong>Google account</strong><small>For Android</small></div>
+              <div><strong>Google account</strong><small>Google sign-in</small></div>
             </div>
-            {googleAvailable ? (
-              <a className="staff-provider-action" href={API_BASE_URL + '/api/v1/staff/oauth/google/start'}>Continue with Google <span aria-hidden="true">↗</span></a>
-            ) : <div className="staff-provider-status">NOT AVAILABLE</div>}
-            <p className="staff-provider-description">{googleAvailable ? 'Choose the Google account you want to use. Vyora will verify it before continuing.' : 'Google sign-in is not available on this iOS experience. Use Apple instead.'}</p>
+            <a className="staff-provider-action" href={API_BASE_URL + '/api/v1/staff/oauth/google/start'}>Continue with Google <span aria-hidden="true">↗</span></a>
+            <p className="staff-provider-description">Choose the Google account linked to your existing Vyora staff account.</p>
           </article>
 
-          <article className={appleAvailable ? 'staff-provider-card' : 'staff-provider-card staff-provider-unavailable'}>
+          <article className="staff-provider-card">
             <div className="staff-provider-title">
               <span className="staff-provider-logo staff-apple-logo" aria-hidden="true">
                 <svg viewBox="0 0 24 24" role="img" aria-label="Apple">
                   <path fill="currentColor" d="M16.37 12.26c.02 2.1 1.84 2.8 1.86 2.81-.02.05-.29 1-.96 1.98-.58.85-1.18 1.7-2.13 1.72-.93.02-1.23-.55-2.3-.55-1.06 0-1.4.53-2.28.57-.91.03-1.6-.92-2.18-1.77-1.19-1.73-2.1-4.9-.88-7.04.6-1.06 1.67-1.73 2.82-1.75.88-.02 1.7.6 2.3.6.59 0 1.7-.74 2.87-.63.49.02 1.86.2 2.74 1.5-.07.04-1.64.96-1.62 2.56ZM14.48 6.7c.48-.58.8-1.4.72-2.2-.7.03-1.55.47-2.05 1.05-.45.52-.84 1.35-.74 2.14.78.06 1.58-.4 2.07-.99Z"/>
                 </svg>
               </span>
-              <div><strong>Apple account</strong><small>For iOS</small></div>
+              <div><strong>Apple account</strong><small>Apple sign-in</small></div>
             </div>
-            {appleAvailable ? (
-              <a className="staff-provider-action staff-provider-action-apple" href={API_BASE_URL + '/api/v1/staff/oauth/apple/start'}>Continue with Apple <span aria-hidden="true">↗</span></a>
-            ) : <div className="staff-provider-status">NOT AVAILABLE</div>}
-            <p className="staff-provider-description">{appleAvailable ? 'Choose the Apple account you want to use. Vyora will verify it before continuing.' : 'Apple sign-in is not available on this Android experience. Use Google instead.'}</p>
+            <a className="staff-provider-action staff-provider-action-apple" href={API_BASE_URL + '/api/v1/staff/oauth/apple/start'}>Continue with Apple <span aria-hidden="true">↗</span></a>
+            <p className="staff-provider-description">Choose the Apple account linked to your existing Vyora staff account.</p>
           </article>
         </div>
 
-        <div className="staff-account-confirmation">
-          <p className="eyebrow">ACCOUNT CONFIRMATION</p>
-          <strong>Your verified account will appear here</strong>
-          <p>After Google or Apple verifies your identity, Vyora will show the account details for your confirmation.</p>
-          <div className="staff-confirm-actions">
-            <button type="button" disabled>Yes</button>
-            <button type="button" className="staff-secondary-button" disabled>No</button>
-            <button type="button" className="staff-text-button" disabled>Use a different account</button>
-          </div>
-          <small>These confirmation controls will be activated when the provider callback supplies the verified account details.</small>
-        </div>
       </section>
 
       <section className="staff-registration-panel" aria-labelledby="registration-heading">

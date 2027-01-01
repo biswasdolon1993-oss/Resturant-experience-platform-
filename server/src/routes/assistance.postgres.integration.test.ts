@@ -146,6 +146,10 @@ test('guest assistance HTTP lifecycle, staff authorization and audit against liv
       databaseUrl: connectionString!,
       guestSessionSigningSecret: signingSecret,
       staffWebOrigins: [origin],
+      deviceVerificationMode: 'disabled',
+      networkVerificationMode: 'disabled',
+      rateLimitIdentitySecret: signingSecret,
+      staffIdHmacSecret: signingSecret,
     });
     const api = await buildApiApp({
       environment: {

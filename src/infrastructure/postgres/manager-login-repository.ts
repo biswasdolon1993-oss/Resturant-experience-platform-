@@ -21,6 +21,13 @@ function hash(value: string): string {
   return createHash('sha256').update(value, 'utf8').digest('hex');
 }
 
+export interface StoredManagerWebAuthnCredential {
+  readonly credentialId: string;
+  readonly publicKey: Uint8Array;
+  readonly signCount: number;
+  readonly transports: readonly string[];
+}
+
 /** PostgreSQL repository for Manager login identity and one-use challenges. */
 export class PostgresManagerLoginRepository implements ManagerLoginRepository {
   private readonly database: Database;
@@ -62,6 +69,70 @@ export class PostgresManagerLoginRepository implements ManagerLoginRepository {
       membershipStatus: row.membership_status,
       role: row.role,
     });
+  }
+
+  async listWebAuthnCredentials(accountId: string): Promise<readonly StoredManagerWebAuthnCredential[]> {
+    if (typeof accountId !== 'string' || !accountId.trim()) {
+      throw new ApplicationError('VALIDATION_FAILED', 'Manager account ID is invalid.');
+    }
+    const result = await this.database.query<{
+      credential_id: string;
+      public_key: Buffer;
+      sign_count: string | number;
+      transports: string[];
+    }>(
+      `SELECT credential_id, public_key, sign_count, transports
+       FROM staff_webauthn_credentials
+       WHERE account_id=$1
+       ORDER BY created_at, credential_id
+       LIMIT 21`,
+      [accountId],
+    );
+    if (result.rows.length < 1 || result.rows.length > 20) {
+      if (result.rows.length > 20) {
+        throw new ApplicationError('INTERNAL', 'Manager passkey credential limit was exceeded.');
+      }
+      return Object.freeze([]);
+    }
+    return Object.freeze(result.rows.map((row) => {
+      const signCount = Number(row.sign_count);
+      if (!row.credential_id || !(row.public_key instanceof Uint8Array) ||
+          row.public_key.length < 32 || row.public_key.length > 4096 ||
+          !Number.isSafeInteger(signCount) || signCount < 0 ||
+          !Array.isArray(row.transports) || row.transports.some((item) => typeof item !== 'string')) {
+        throw new ApplicationError('INTERNAL', 'Stored Manager passkey credential is invalid.');
+      }
+      return Object.freeze({
+        credentialId: row.credential_id,
+        publicKey: new Uint8Array(row.public_key),
+        signCount,
+        transports: Object.freeze([...row.transports]),
+      });
+    }));
+  }
+
+  async updateWebAuthnSignCount(input: {
+    accountId: string;
+    credentialId: string;
+    expectedSignCount: number;
+    newSignCount: number;
+    at: Date;
+  }): Promise<boolean> {
+    if (!input.accountId || !input.credentialId ||
+        !Number.isSafeInteger(input.expectedSignCount) || input.expectedSignCount < 0 ||
+        !Number.isSafeInteger(input.newSignCount) || input.newSignCount < 0 ||
+        !(input.at instanceof Date) || !Number.isFinite(input.at.getTime())) {
+      throw new ApplicationError('VALIDATION_FAILED', 'Manager passkey counter update is invalid.');
+    }
+    const result = await this.database.query(
+      `UPDATE staff_webauthn_credentials
+       SET sign_count=$4, last_used_at=$5
+       WHERE account_id=$1 AND credential_id=$2 AND sign_count=$3
+         AND ($4 >= $3 OR ($3 = 0 AND $4 = 0))
+       RETURNING credential_id`,
+      [input.accountId, input.credentialId, input.expectedSignCount, input.newSignCount, input.at],
+    );
+    return result.rows.length === 1;
   }
 
   async createChallenge(input: {

@@ -172,7 +172,7 @@ export async function createApiDependencies(environment: ApiEnvironment): Promis
     const managerRegistration = environment.managerOtpEmail
       ? createManagerRegistrationService({
           repository: new PostgresManagerRegistrationRepository(database),
-          mailer: createBrevoEmailOtpMailer(environment.managerOtpEmail),
+          mailer: createHttpEmailOtpMailer(environment.managerOtpEmail),
           pinHasher: new HashWasmManagerPinHasher(),
           webauthn: new SimpleWebAuthnManagerAdapter({
             rpName: 'Vyora',

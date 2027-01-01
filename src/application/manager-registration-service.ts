@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomInt } from 'node:crypto';
 import { ApplicationError } from '../shared-kernel/errors.ts';
 import { hasPermission } from '../shared-kernel/permissions.ts';
 import type { StaffIdRegistryCrypto } from '../staff-identity/staff-id-registry.ts';
@@ -18,6 +18,9 @@ export interface ManagerRegistrationOwner {
 export interface ManagerRegistrationInvitation {
   readonly invitationId: string;
   readonly registryId: string;
+  readonly registryActivationSecretHash: string;
+  readonly registryStatus: 'ISSUED' | 'DISTRIBUTED' | 'REDEEMED' | 'REVOKED' | 'EXPIRED';
+  readonly registryExpiresAt: Date;
   readonly tenantId: string;
   readonly outletId: string;
   readonly managerId: string;
@@ -181,7 +184,11 @@ export function createManagerRegistrationService(dependencies: ManagerRegistrati
     const token = validateToken(rawToken);
     const invitation = await dependencies.repository.findByTokenHash(tokenDigest(token));
     if (!invitation || invitation.status === 'REVOKED' || invitation.status === 'REDEEMED' ||
-        invitation.status === 'EXPIRED' || invitation.expiresAt.getTime() <= now().getTime()) {
+        invitation.status === 'EXPIRED' || invitation.registryStatus === 'REVOKED' ||
+        invitation.registryStatus === 'REDEEMED' || invitation.registryStatus === 'EXPIRED' ||
+        !['ISSUED', 'DISTRIBUTED'].includes(invitation.registryStatus) ||
+        invitation.expiresAt.getTime() <= now().getTime() || invitation.registryExpiresAt.getTime() <= now().getTime() ||
+        !await dependencies.registryCrypto.verifyActivationSecret(token, invitation.registryActivationSecretHash)) {
       throw new ApplicationError('NOT_FOUND', 'Manager invitation is invalid, expired, or already used.');
     }
     return { token, invitation };

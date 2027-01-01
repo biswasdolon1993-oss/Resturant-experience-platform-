@@ -35,7 +35,7 @@ export interface ManagerLoginWebAuthnCredential {
 export interface ManagerLoginRepository {
   findByManagerId(managerId: string): Promise<ManagerLoginIdentity | null>;
   listWebAuthnCredentials(input: { tenantId: string; accountId: string }): Promise<readonly ManagerLoginWebAuthnCredential[]>;
-  updateWebAuthnSignCount(input: { accountId: string; credentialId: string; expectedSignCount: number; newSignCount: number; at: Date }): Promise<boolean>;
+  updateWebAuthnSignCount(input: { tenantId: string; accountId: string; credentialId: string; expectedSignCount: number; newSignCount: number; at: Date }): Promise<boolean>;
   createChallenge(input: {
     managerId: string;
     deviceId: string;
@@ -188,7 +188,7 @@ export function createManagerLoginService(dependencies: ManagerLoginDependencies
       throw new ApplicationError('UNAUTHENTICATED', GENERIC_DENIAL);
     }
 
-    const credentials = await dependencies.repository.listWebAuthnCredentials(identity.accountId);
+    const credentials = await dependencies.repository.listWebAuthnCredentials({ tenantId: identity.tenantId, accountId: identity.accountId });
     const assertionId = input.webauthnAssertion && typeof input.webauthnAssertion === 'object' ? (input.webauthnAssertion as { id?: unknown }).id : undefined;
     if (typeof assertionId !== 'string' || !assertionId || assertionId.length > 1024) throw new ApplicationError('UNAUTHENTICATED', GENERIC_DENIAL);
     const credential = credentials.find((item) => item.credentialId === assertionId);

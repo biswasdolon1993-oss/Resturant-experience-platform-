@@ -188,6 +188,19 @@ export class PostgresStaffIdRegistryRepository implements StaffIdRegistryReposit
       );
       if (account.rows.length !== 1) return false;
 
+      // Mark the activation redeemed before claiming ownership. Migration 0021
+      // requires every new tenant_owners row to reference this exact redeemed
+      // Owner Activation record and account. The transaction rolls this update
+      // back if the ownership claim or membership provisioning fails.
+      const updated = await transaction.query(
+        `UPDATE staff_id_registry
+         SET status='REDEEMED', redeemed_account_id=$4, redeemed_at=$5
+         WHERE registry_id=$1 AND tenant_id=$2 AND outlet_id=$3 AND status='ISSUED'
+         RETURNING registry_id`,
+        [input.registryId, input.tenantId, input.outletId, input.accountId, input.at],
+      );
+      if (updated.rows.length !== 1) throw new Error('Owner activation redemption lost its locked registry row.');
+
       const claimed = await transaction.query(
         `INSERT INTO tenant_owners
           (tenant_id, account_id, activation_registry_id, activation_outlet_id, created_at)
@@ -215,15 +228,6 @@ export class PostgresStaffIdRegistryRepository implements StaffIdRegistryReposit
            updated_at=$3`,
         [input.tenantId, input.accountId, input.at],
       );
-
-      const updated = await transaction.query(
-        `UPDATE staff_id_registry
-         SET status='REDEEMED', redeemed_account_id=$4, redeemed_at=$5
-         WHERE registry_id=$1 AND tenant_id=$2 AND outlet_id=$3 AND status='ISSUED'
-         RETURNING registry_id`,
-        [input.registryId, input.tenantId, input.outletId, input.accountId, input.at],
-      );
-      if (updated.rows.length !== 1) throw new Error('Owner activation redemption lost its locked registry row.');
 
       await transaction.query(
         `INSERT INTO staff_id_registry_events

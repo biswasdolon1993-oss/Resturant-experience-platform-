@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { ApplicationError } from '../shared-kernel/errors.ts';
 import { hasPermission } from '../shared-kernel/permissions.ts';
+import type { StaffIdRegistryCrypto } from '../staff-identity/staff-id-registry.ts';
 
 const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const OTP_TTL_MS = 10 * 60 * 1000;
@@ -40,6 +41,9 @@ export interface ManagerRegistrationRepository {
     readonly outletId: string;
     readonly issuedByAccountId: string;
     readonly tokenHash: string;
+    readonly identifierFingerprint: string;
+    readonly fingerprintKeyVersion: number;
+    readonly activationSecretHash: string;
     readonly managerId: string;
     readonly authorizedEmail: string;
     readonly expiresAt: Date;
@@ -121,6 +125,8 @@ export interface ManagerRegistrationDependencies {
   readonly webauthn: ManagerWebAuthn;
   /** Independent server secret used to HMAC low-entropy OTPs. */
   readonly otpPepper: string;
+  readonly registryCrypto: StaffIdRegistryCrypto;
+  readonly fingerprintKeyVersion: number;
   readonly now?: () => Date;
 }
 
@@ -190,7 +196,8 @@ export function createManagerRegistrationService(dependencies: ManagerRegistrati
         throw new ApplicationError('FORBIDDEN', 'Only an authorized Owner can issue Manager invitations.');
       }
       const email = normalizeEmail(input.authorizedEmail);
-      const token = randomBytes(32).toString('base64url');
+      const token = randomBytes(24).toString('base64url');
+      const activationSecretHash = await dependencies.registryCrypto.hashActivationSecret(token);
       const managerId = 'VYR-MGR-' + randomInt(0, 0x1000000).toString(16).toUpperCase().padStart(6, '0');
       const issuedAt = now();
       const expiresAt = new Date(issuedAt.getTime() + INVITATION_TTL_MS);
@@ -200,6 +207,9 @@ export function createManagerRegistrationService(dependencies: ManagerRegistrati
         outletId: input.owner.outletId,
         issuedByAccountId: input.owner.accountId,
         tokenHash: tokenDigest(token),
+        identifierFingerprint: dependencies.registryCrypto.fingerprint({ tenantId: input.owner.tenantId, identifier: managerId }),
+        fingerprintKeyVersion: dependencies.fingerprintKeyVersion,
+        activationSecretHash,
         managerId,
         authorizedEmail: email,
         expiresAt,

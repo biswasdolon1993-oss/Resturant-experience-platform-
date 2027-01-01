@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createManagerLoginService } from './manager-login-service.ts';
+
+function fixture(overrides: Record<string, unknown> = {}) {
+  const calls: string[] = [];
+  const identity = {
+    accountId: 'account-1', tenantId: 'tenant-1', outletId: 'outlet-1',
+    managerId: 'VYR-MGR-A1B2C3D4', fullName: 'Test Manager', pinHash: 'argon2id-hash',
+    credentialVersion: 1, accountStatus: 'ACTIVE' as const,
+    membershipStatus: 'ACTIVE' as const, role: 'manager',
+  };
+  const service = createManagerLoginService({
+    repository: {
+      findByManagerId: async () => identity,
+      createChallenge: async (input: {managerId:string;deviceId:string;nonceHash:string;expiresAt:Date;at:Date}) => ({
+        challengeId: 'challenge-1', managerId: input.managerId, deviceId: input.deviceId,
+        nonce: 'A'.repeat(43), expiresAt: input.expiresAt,
+      }),
+      consumeChallenge: async () => { calls.push('consume'); return true; },
+    },
+    pinVerifier: { verify: async () => { calls.push('pin'); return true; } },
+    biometricVerifier: { verify: async (input: {modality:'FINGERPRINT'|'FACE'}) => {
+      calls.push(input.modality); return input.modality === 'FINGERPRINT';
+    } },
+    sessions: { create: async () => {
+      calls.push('session');
+      return { sessionId: 'session-1', token: 'a'.repeat(43), idleExpiresAt: 1000, absoluteExpiresAt: 2000 };
+    } },
+    now: () => new Date('2027-01-01T00:00:00.000Z'),
+    ...overrides,
+  } as never);
+  return { service, calls };
+}
+
+test('issues a short-lived challenge requiring PIN, fingerprint and face', async () => {
+  const { service } = fixture();
+  const result = await service.issueChallenge({ managerId: 'vyr-mgr-a1b2c3d4', deviceId: 'device-1' });
+  assert.deepEqual(result.requiredFactors, ['VYORA_PIN', 'FINGERPRINT', 'FACE']);
+  assert.equal(result.challengeId, 'challenge-1');
+});
+
+test('requires independent fingerprint and face assertions before creating a session', async () => {
+  const { service, calls } = fixture();
+  await assert.rejects(() => service.authenticate({
+    managerId: 'VYR-MGR-A1B2C3D4', deviceId: 'device-1', challengeId: 'challenge-1',
+    challenge: 'A'.repeat(43), pin: '1234',
+    fingerprintAssertion: { signed: 'fingerprint' }, faceAssertion: { signed: 'face' },
+  }), /could not be authenticated/);
+  assert.ok(calls.includes('FINGERPRINT'));
+  assert.ok(calls.includes('FACE'));
+  assert.ok(!calls.includes('session'));
+});
+
+test('rejects a missing biometric factor without creating a session', async () => {
+  const { service, calls } = fixture();
+  await assert.rejects(() => service.authenticate({
+    managerId: 'VYR-MGR-A1B2C3D4', deviceId: 'device-1', challengeId: 'challenge-1',
+    challenge: 'A'.repeat(43), pin: '1234',
+    fingerprintAssertion: { signed: 'fingerprint' }, faceAssertion: null,
+  }));
+  assert.ok(!calls.includes('session'));
+});
+
+test('does not create a session for an invalid PIN', async () => {
+  const { service, calls } = fixture({
+    pinVerifier: { verify: async () => false },
+  });
+  await assert.rejects(() => service.authenticate({
+    managerId: 'VYR-MGR-A1B2C3D4', deviceId: 'device-1', challengeId: 'challenge-1',
+    challenge: 'A'.repeat(43), pin: '1234',
+    fingerprintAssertion: { signed: 'fingerprint' }, faceAssertion: { signed: 'face' },
+  }));
+  assert.ok(!calls.includes('session'));
+});
+
+test('refuses suspended or non-manager memberships', async () => {
+  const { service, calls } = fixture({
+    repository: {
+      findByManagerId: async () => ({ accountId:'a',tenantId:'t',outletId:'o',managerId:'VYR-MGR-A1B2C3D4',
+        fullName:'Test',pinHash:'hash',credentialVersion:1,accountStatus:'SUSPENDED',
+        membershipStatus:'ACTIVE',role:'manager' }),
+    },
+  });
+  await assert.rejects(() => service.authenticate({
+    managerId: 'VYR-MGR-A1B2C3D4', deviceId: 'device-1', challengeId: 'challenge-1',
+    challenge: 'A'.repeat(43), pin: '1234',
+    fingerprintAssertion: { signed: 'fingerprint' }, faceAssertion: { signed: 'face' },
+  }));
+  assert.ok(!calls.includes('session'));
+});

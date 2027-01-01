@@ -150,7 +150,7 @@ export function createManagerLoginService(dependencies: ManagerLoginDependencies
     if (!MANAGER_ID.test(managerId) || !/^[A-Za-z0-9_-]{43}$/.test(challenge)) {
       throw new ApplicationError('VALIDATION_FAILED', 'Manager authentication input is invalid.');
     }
-    if (typeof input.pin !== 'string' || !/^\\d{4,6}$/.test(input.pin)) {
+    if (typeof input.pin !== 'string' || !/^\d{4,6}$/.test(input.pin)) {
       throw new ApplicationError('UNAUTHENTICATED', GENERIC_DENIAL);
     }
     if (input.fingerprintAssertion === undefined || input.faceAssertion === undefined ||

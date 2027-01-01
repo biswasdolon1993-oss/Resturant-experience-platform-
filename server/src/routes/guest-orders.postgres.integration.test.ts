@@ -133,6 +133,10 @@ test('guest QR-to-order HTTP journey against live PostgreSQL', {
       databaseUrl: connectionString!,
       guestSessionSigningSecret: signingSecret,
       staffWebOrigins: ['http://localhost:3000'],
+      deviceVerificationMode: 'disabled',
+      networkVerificationMode: 'disabled',
+      rateLimitIdentitySecret: signingSecret,
+      staffIdHmacSecret: signingSecret,
     });
     const api = await buildApiApp({
       environment: {

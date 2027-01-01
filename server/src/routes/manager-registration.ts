@@ -31,6 +31,11 @@ function requireTrustedOrigin(request: FastifyRequest, origins: readonly string[
   return isTrustedStaffOrigin(request, origins);
 }
 
+function allowReadOriginWhenPresent(request: FastifyRequest, origins: readonly string[]): boolean {
+  const origin = request.headers.origin;
+  return origin === undefined || (typeof origin === 'string' && origins.includes(origin));
+}
+
 export async function registerManagerRegistrationRoutes(
   app: FastifyInstance,
   dependencies: ApiDependencies,
@@ -62,7 +67,7 @@ export async function registerManagerRegistrationRoutes(
 
   app.get('/api/v1/manager-registration/bootstrap', async (request, reply) => {
     setCors(request, reply, environment.staffWebOrigins);
-    if (!requireTrustedOrigin(request, environment.staffWebOrigins)) {
+    if (!allowReadOriginWhenPresent(request, environment.staffWebOrigins)) {
       return reply.code(403).send({ code: 'FORBIDDEN', message: 'Request origin is not allowed.' });
     }
     if (!service) return reply.code(503).send({ code: 'UNAVAILABLE', message: 'Manager registration is unavailable.' });

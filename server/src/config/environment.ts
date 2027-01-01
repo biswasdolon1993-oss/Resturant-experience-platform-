@@ -82,6 +82,9 @@ const environmentSchema = z.object({
       (webauthnOrigin.hostname !== value.WEBAUTHN_RP_ID && !webauthnOrigin.hostname.endsWith('.' + value.WEBAUTHN_RP_ID))) {
     context.addIssue({ code: 'custom', path: ['WEBAUTHN_EXPECTED_ORIGIN'], message: 'WebAuthn origin must match the configured RP ID and use HTTPS (localhost is allowed in development).' });
   }
+  if (!origins.includes(value.WEBAUTHN_EXPECTED_ORIGIN)) {
+    context.addIssue({ code: 'custom', path: ['WEBAUTHN_EXPECTED_ORIGIN'], message: 'WebAuthn expected origin must also be listed in STAFF_WEB_ORIGINS.' });
+  }
   for (const origin of origins) {
     let parsed: URL;
     try { parsed = new URL(origin); } catch {

@@ -13,11 +13,17 @@ function fixture(overrides: Record<string, unknown> = {}) {
   const service = createManagerLoginService({
     repository: {
       findByManagerId: async () => identity,
+      listWebAuthnCredentials: async () => [{ credentialId: 'credential-1', publicKey: new Uint8Array(64), signCount: 0, transports: ['internal'] }],
+      updateWebAuthnSignCount: async () => true,
       createChallenge: async (input: {managerId:string;deviceId:string;nonceHash:string;expiresAt:Date;at:Date}) => ({
         challengeId: 'challenge-1', managerId: input.managerId, deviceId: input.deviceId,
         expiresAt: input.expiresAt,
       }),
       consumeChallenge: async () => { calls.push('consume'); return true; },
+    },
+    webauthn: {
+      issueAuthenticationOptions: async () => ({ challenge: 'A'.repeat(43), userVerification: 'required' }),
+      verifyAuthentication: async () => ({ credentialId: 'credential-1', newSignCount: 0, userVerified: true as const, deviceType: 'multiDevice' as const, backedUp: true }),
     },
     pinVerifier: { verify: async () => { calls.push('pin'); return true; } },
     biometricVerifier: { verify: async (input: {modality:'FINGERPRINT'|'FACE'}) => {
@@ -45,7 +51,7 @@ test('requires independent fingerprint and face assertions before creating a ses
   await assert.rejects(() => service.authenticate({
     managerId: 'VYR-MGR-A1B2C3D4', deviceId: 'device-1', challengeId: 'challenge-1',
     challenge: 'A'.repeat(43), pin: '1234',
-    fingerprintAssertion: { signed: 'fingerprint' }, faceAssertion: { signed: 'face' },
+    fingerprintAssertion: { signed: 'fingerprint' }, faceAssertion: { signed: 'face' }, webauthnAssertion: { id: 'credential-1' },
   }), /could not be completed/);
   assert.ok(calls.includes('FINGERPRINT'));
   assert.ok(calls.includes('FACE'));
@@ -57,7 +63,7 @@ test('rejects a missing biometric factor without creating a session', async () =
   await assert.rejects(() => service.authenticate({
     managerId: 'VYR-MGR-A1B2C3D4', deviceId: 'device-1', challengeId: 'challenge-1',
     challenge: 'A'.repeat(43), pin: '1234',
-    fingerprintAssertion: { signed: 'fingerprint' }, faceAssertion: null,
+    fingerprintAssertion: { signed: 'fingerprint' }, faceAssertion: null, webauthnAssertion: { id: 'credential-1' },
   }));
   assert.ok(!calls.includes('session'));
 });

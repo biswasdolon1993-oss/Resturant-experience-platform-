@@ -58,6 +58,49 @@ export class PostgresStaffIdRegistryRepository implements StaffIdRegistryReposit
     readonly expiresAt: Date;
   }): Promise<boolean> {
     return this.database.transaction(async (transaction: SqlExecutor) => {
+      if (input.kind === 'OWNER_ACTIVATION') {
+        // Serialize activation issuance against redemption and reject issuing
+        // an initial-owner credential after the tenant has already been claimed.
+        const tenant = await transaction.query(
+          `SELECT tenant_id FROM tenants
+           WHERE tenant_id=$1 AND status='ACTIVE'
+           FOR UPDATE`,
+          [input.tenantId],
+        );
+        if (tenant.rows.length !== 1) return false;
+        const owner = await transaction.query(
+          `SELECT account_id FROM tenant_owners
+           WHERE tenant_id=$1
+           FOR UPDATE`,
+          [input.tenantId],
+        );
+        if (owner.rows.length !== 0) return false;
+        // Expired, unredeemed Owner Activation records must not permanently
+        // block a replacement activation. Expiry and its audit event are atomic.
+        await transaction.query(
+          `WITH expired AS (
+             UPDATE staff_id_registry
+             SET status='EXPIRED'
+             WHERE tenant_id=$1 AND invitation_kind='OWNER_ACTIVATION'
+               AND status IN ('ISSUED', 'DISTRIBUTED') AND expires_at <= now()
+             RETURNING registry_id, tenant_id, outlet_id
+           )
+           INSERT INTO staff_id_registry_events
+             (registry_id, tenant_id, outlet_id, event_type)
+           SELECT registry_id, tenant_id, outlet_id, 'EXPIRED'
+           FROM expired`,
+          [input.tenantId],
+        );
+        const pendingActivation = await transaction.query(
+          `SELECT registry_id FROM staff_id_registry
+           WHERE tenant_id=$1 AND invitation_kind='OWNER_ACTIVATION'
+             AND status IN ('ISSUED', 'DISTRIBUTED', 'REDEEMED')
+           FOR UPDATE`,
+          [input.tenantId],
+        );
+        if (pendingActivation.rows.length !== 0) return false;
+      }
+
       const inserted = await transaction.query<Pick<RegistryRow, 'registry_id'>>(
         `INSERT INTO staff_id_registry
           (tenant_id, outlet_id, invitation_kind, identifier_fingerprint,
@@ -106,11 +149,28 @@ export class PostgresStaffIdRegistryRepository implements StaffIdRegistryReposit
     readonly at: Date;
   }): Promise<boolean> {
     return this.database.transaction(async (transaction: SqlExecutor) => {
+      // Serialize all initial-owner claims for this tenant, including claims using
+      // different activation records. The tenant row is the stable lock target.
+      const tenant = await transaction.query(
+        `SELECT tenant_id FROM tenants
+         WHERE tenant_id=$1 AND status='ACTIVE'
+         FOR UPDATE`,
+        [input.tenantId],
+      );
+      if (tenant.rows.length !== 1) return false;
+
+      const existingOwner = await transaction.query(
+        `SELECT account_id FROM tenant_owners
+         WHERE tenant_id=$1
+         FOR UPDATE`,
+        [input.tenantId],
+      );
+      if (existingOwner.rows.length !== 0) return false;
+
       const invitation = await transaction.query<Pick<RegistryRow,
         'registry_id' | 'tenant_id' | 'outlet_id' | 'invitation_kind' | 'status' | 'expires_at'>>(
         `SELECT r.registry_id, r.tenant_id, r.outlet_id, r.invitation_kind, r.status, r.expires_at
          FROM staff_id_registry r
-         INNER JOIN tenants t ON t.tenant_id=r.tenant_id AND t.status='ACTIVE'
          INNER JOIN outlets o ON o.tenant_id=r.tenant_id AND o.outlet_id=r.outlet_id AND o.status='ACTIVE'
          WHERE r.registry_id=$1 AND r.tenant_id=$2 AND r.outlet_id=$3
          FOR UPDATE OF r`,
@@ -128,11 +188,32 @@ export class PostgresStaffIdRegistryRepository implements StaffIdRegistryReposit
       );
       if (account.rows.length !== 1) return false;
 
+      const claimed = await transaction.query(
+        `INSERT INTO tenant_owners
+          (tenant_id, account_id, activation_registry_id, activation_outlet_id, created_at)
+         VALUES ($1,$2,$3,$4,$5)
+         ON CONFLICT (tenant_id) DO NOTHING
+         RETURNING tenant_id`,
+        [input.tenantId, input.accountId, input.registryId, input.outletId, input.at],
+      );
+      if (claimed.rows.length !== 1) return false;
+
+      // Owner authority is tenant-wide. Materialize an outlet membership for
+      // every current outlet so existing outlet-scoped authorization remains
+      // authoritative and unchanged.
       await transaction.query(
         `INSERT INTO staff_outlet_memberships
           (tenant_id, outlet_id, account_id, role, status)
-         VALUES ($1,$2,$3,'owner','ACTIVE')`,
-        [input.tenantId, input.outletId, input.accountId],
+         SELECT $1, o.outlet_id, $2, 'owner', 'ACTIVE'
+         FROM outlets o
+         WHERE o.tenant_id=$1
+         ON CONFLICT (tenant_id, outlet_id, account_id)
+         DO UPDATE SET
+           role='owner',
+           status='ACTIVE',
+           authorization_version=staff_outlet_memberships.authorization_version + 1,
+           updated_at=$3`,
+        [input.tenantId, input.accountId, input.at],
       );
 
       const updated = await transaction.query(

@@ -220,7 +220,12 @@ test('waiter and kitchen HTTP workflows against live PostgreSQL', {
 
     const dependencies = await createApiDependencies({
       nodeEnv: 'test', host: '127.0.0.1', port: 4000, logLevel: 'silent',
-      databaseUrl: connectionString!, guestSessionSigningSecret: signingSecret, staffWebOrigins: [origin],
+      databaseUrl: connectionString!, guestSessionSigningSecret: signingSecret,
+      staffIdHmacSecret: process.env.STAFF_ID_HMAC_SECRET!,
+      rateLimitIdentitySecret: signingSecret,
+      deviceVerificationMode: 'disabled',
+      networkVerificationMode: 'disabled',
+      staffWebOrigins: [origin],
     });
     app = await buildApiApp({
       environment: { nodeEnv: 'test', logLevel: 'silent', guestSessionSigningSecret: signingSecret, staffWebOrigins: [origin] },

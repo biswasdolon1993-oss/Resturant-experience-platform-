@@ -145,6 +145,10 @@ test('guest assistance HTTP lifecycle, staff authorization and audit against liv
       logLevel: 'silent',
       databaseUrl: connectionString!,
       guestSessionSigningSecret: signingSecret,
+      staffIdHmacSecret: process.env.STAFF_ID_HMAC_SECRET!,
+      rateLimitIdentitySecret: signingSecret,
+      deviceVerificationMode: 'disabled',
+      networkVerificationMode: 'disabled',
       staffWebOrigins: [origin],
     });
     const api = await buildApiApp({

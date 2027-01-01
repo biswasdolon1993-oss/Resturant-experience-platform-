@@ -25,11 +25,26 @@ test('OAuth transaction rejects a mismatched state', () => {
   assert.equal(openOAuthTransaction(sealed, otherState, secret, now), null);
 });
 
-test('OAuth transaction rejects a modified cookie and a wrong signing secret', () => {
+test('OAuth transaction rejects non-canonical signature encoding and a wrong signing secret', () => {
   const transaction = createOAuthTransaction(now);
   const sealed = sealOAuthTransaction(transaction, secret);
-  const modified = sealed.slice(0, -1) + (sealed.endsWith('A') ? 'B' : 'A');
-  assert.equal(openOAuthTransaction(modified, transaction.state, secret, now), null);
+  const [payload, signature] = sealed.split('.');
+  assert.ok(payload);
+  assert.ok(signature);
+
+  // The final Base64URL character contains two unused bits. Changing only
+  // those bits preserves the decoded HMAC bytes but must still be rejected.
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  const lastIndex = alphabet.indexOf(signature.at(-1)!);
+  const alternateIndex = (lastIndex & 0b111100) | ((lastIndex + 1) & 0b11);
+  const nonCanonicalSignature = signature.slice(0, -1) + alphabet[alternateIndex];
+  assert.notEqual(nonCanonicalSignature, signature);
+  assert.deepEqual(
+    Buffer.from(nonCanonicalSignature, 'base64url'),
+    Buffer.from(signature, 'base64url'),
+  );
+
+  assert.equal(openOAuthTransaction(payload + '.' + nonCanonicalSignature, transaction.state, secret, now), null);
   assert.equal(openOAuthTransaction(sealed, transaction.state, secret + '-wrong', now), null);
 });
 

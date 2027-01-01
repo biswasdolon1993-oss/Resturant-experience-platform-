@@ -25,8 +25,17 @@ export interface ManagerLoginChallenge {
   readonly expiresAt: Date;
 }
 
+export interface ManagerLoginWebAuthnCredential {
+  readonly credentialId: string;
+  readonly publicKey: Uint8Array;
+  readonly signCount: number;
+  readonly transports: readonly string[];
+}
+
 export interface ManagerLoginRepository {
   findByManagerId(managerId: string): Promise<ManagerLoginIdentity | null>;
+  listWebAuthnCredentials(accountId: string): Promise<readonly ManagerLoginWebAuthnCredential[]>;
+  updateWebAuthnSignCount(input: { accountId: string; credentialId: string; expectedSignCount: number; newSignCount: number; at: Date }): Promise<boolean>;
   createChallenge(input: {
     managerId: string;
     deviceId: string;
@@ -59,13 +68,18 @@ export interface ManagerBiometricAssertionVerifier {
   }): Promise<boolean>;
 }
 
+export interface ManagerLoginWebAuthnVerifier {
+  issueAuthenticationOptions(input: { readonly challenge: string; readonly credentials: readonly ManagerLoginWebAuthnCredential[] }): Promise<unknown>;
+  verifyAuthentication(input: { readonly response: unknown; readonly expectedChallenge: string; readonly challengeExpiresAt: Date; readonly credential: ManagerLoginWebAuthnCredential }): Promise<{ readonly credentialId: string; readonly newSignCount: number; readonly userVerified: true; readonly deviceType: 'singleDevice' | 'multiDevice'; readonly backedUp: boolean }>;
+}
+
 export interface ManagerLoginSessionIssuer {
   create(input: {
     accountId: string;
     tenantId: string;
     outletId: string;
     credentialVersion: number;
-    authenticationMethods: readonly ['VYORA_PIN', 'FINGERPRINT', 'FACE'];
+    authenticationMethods: readonly ['VYORA_PIN', 'FINGERPRINT', 'FACE', 'WEBAUTHN_PASSKEY'];
     deviceId: string;
   }): Promise<{
     readonly sessionId: string;
@@ -79,6 +93,7 @@ export interface ManagerLoginDependencies {
   readonly repository: ManagerLoginRepository;
   readonly pinVerifier: ManagerLoginPinVerifier;
   readonly biometricVerifier: ManagerBiometricAssertionVerifier;
+  readonly webauthn: ManagerLoginWebAuthnVerifier;
   readonly sessions: ManagerLoginSessionIssuer;
   readonly now?: () => Date;
 }
@@ -113,6 +128,10 @@ export function createManagerLoginService(dependencies: ManagerLoginDependencies
     if (!(at instanceof Date) || !Number.isFinite(at.getTime())) {
       throw new ApplicationError('INTERNAL', 'Authentication clock is unavailable.');
     }
+    const identity = await dependencies.repository.findByManagerId(managerId);
+    if (!identity || identity.role !== 'manager' || identity.accountStatus !== 'ACTIVE' || identity.membershipStatus !== 'ACTIVE') throw new ApplicationError('UNAUTHENTICATED', GENERIC_DENIAL);
+    const credentials = await dependencies.repository.listWebAuthnCredentials(identity.accountId);
+    if (!credentials.length) throw new ApplicationError('UNAUTHENTICATED', GENERIC_DENIAL);
     const nonce = randomBytes(32).toString('base64url');
     const challenge = await dependencies.repository.createChallenge({
       managerId,
@@ -126,11 +145,13 @@ export function createManagerLoginService(dependencies: ManagerLoginDependencies
         challenge.expiresAt.getTime() <= at.getTime()) {
       throw new ApplicationError('INTERNAL', 'Authentication challenge could not be created.');
     }
+    const publicKey = await dependencies.webauthn.issueAuthenticationOptions({ challenge: nonce, credentials });
     return Object.freeze({
       challengeId: challenge.challengeId,
       challenge: nonce,
       expiresAt: challenge.expiresAt.toISOString(),
-      requiredFactors: Object.freeze(['VYORA_PIN', 'FINGERPRINT', 'FACE'] as const),
+      publicKey,
+      requiredFactors: Object.freeze(['VYORA_PIN', 'FINGERPRINT', 'FACE', 'WEBAUTHN_PASSKEY'] as const),
     });
   }
 
@@ -142,6 +163,7 @@ export function createManagerLoginService(dependencies: ManagerLoginDependencies
     pin: unknown;
     fingerprintAssertion: unknown;
     faceAssertion: unknown;
+    webauthnAssertion: unknown;
   }) {
     const managerId = requireText(input.managerId, 'Manager ID', 20).toUpperCase();
     const deviceId = requireText(input.deviceId, 'Device ID', 128);
@@ -154,7 +176,8 @@ export function createManagerLoginService(dependencies: ManagerLoginDependencies
       throw new ApplicationError('UNAUTHENTICATED', GENERIC_DENIAL);
     }
     if (input.fingerprintAssertion === undefined || input.faceAssertion === undefined ||
-        input.fingerprintAssertion === null || input.faceAssertion === null) {
+        input.fingerprintAssertion === null || input.faceAssertion === null ||
+        input.webauthnAssertion === undefined || input.webauthnAssertion === null) {
       throw new ApplicationError('UNAUTHENTICATED', GENERIC_DENIAL);
     }
 
@@ -164,6 +187,19 @@ export function createManagerLoginService(dependencies: ManagerLoginDependencies
         !Number.isSafeInteger(identity.credentialVersion) || identity.credentialVersion < 1) {
       throw new ApplicationError('UNAUTHENTICATED', GENERIC_DENIAL);
     }
+
+    const credentials = await dependencies.repository.listWebAuthnCredentials(identity.accountId);
+    const assertionId = input.webauthnAssertion && typeof input.webauthnAssertion === 'object' ? (input.webauthnAssertion as { id?: unknown }).id : undefined;
+    if (typeof assertionId !== 'string' || !assertionId || assertionId.length > 1024) throw new ApplicationError('UNAUTHENTICATED', GENERIC_DENIAL);
+    const credential = credentials.find((item) => item.credentialId === assertionId);
+    if (!credential) throw new ApplicationError('UNAUTHENTICATED', GENERIC_DENIAL);
+    const webauthnResult = await dependencies.webauthn.verifyAuthentication({
+      response: input.webauthnAssertion,
+      expectedChallenge: challenge,
+      challengeExpiresAt: new Date(now().getTime() + CHALLENGE_TTL_MS),
+      credential,
+    });
+    if (webauthnResult.credentialId !== credential.credentialId || webauthnResult.userVerified !== true) throw new ApplicationError('UNAUTHENTICATED', GENERIC_DENIAL);
 
     const pinValid = await dependencies.pinVerifier.verify(input.pin, identity.pinHash);
     if (!pinValid) throw new ApplicationError('UNAUTHENTICATED', GENERIC_DENIAL);
@@ -191,12 +227,21 @@ export function createManagerLoginService(dependencies: ManagerLoginDependencies
     });
     if (!consumed) throw new ApplicationError('UNAUTHENTICATED', GENERIC_DENIAL);
 
+    const counterUpdated = await dependencies.repository.updateWebAuthnSignCount({
+      accountId: identity.accountId,
+      credentialId: credential.credentialId,
+      expectedSignCount: credential.signCount,
+      newSignCount: webauthnResult.newSignCount,
+      at: now(),
+    });
+    if (!counterUpdated) throw new ApplicationError('UNAUTHENTICATED', GENERIC_DENIAL);
+
     const session = await dependencies.sessions.create({
       accountId: identity.accountId,
       tenantId: identity.tenantId,
       outletId: identity.outletId,
       credentialVersion: identity.credentialVersion,
-      authenticationMethods: ['VYORA_PIN', 'FINGERPRINT', 'FACE'],
+      authenticationMethods: ['VYORA_PIN', 'FINGERPRINT', 'FACE', 'WEBAUTHN_PASSKEY'],
       deviceId,
     });
     return Object.freeze({

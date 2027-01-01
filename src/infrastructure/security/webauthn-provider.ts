@@ -123,8 +123,11 @@ function validateConfig(config: WebAuthnConfig): void {
     throw new ApplicationError('VALIDATION_FAILED', 'Invalid WebAuthn expected origin');
   }
 
+  const rpMatchesOrigin =
+    parsedOrigin.hostname === rpId || parsedOrigin.hostname.endsWith(`.${rpId}`);
   if (
     parsedOrigin.origin !== origin ||
+    !rpMatchesOrigin ||
     (parsedOrigin.protocol !== 'https:' &&
       !(parsedOrigin.protocol === 'http:' && parsedOrigin.hostname === 'localhost'))
   ) {

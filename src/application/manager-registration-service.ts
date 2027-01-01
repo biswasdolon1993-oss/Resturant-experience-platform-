@@ -74,6 +74,7 @@ export interface ManagerRegistrationRepository {
   }): Promise<boolean>;
   markWebAuthnVerified(input: {
     readonly invitationId: string;
+    readonly expectedChallenge: string;
     readonly credentialId: string;
     readonly publicKey: Uint8Array;
     readonly signCount: number;
@@ -328,6 +329,7 @@ export function createManagerRegistrationService(dependencies: ManagerRegistrati
       if (verified.userVerified !== true) throw new ApplicationError('FORBIDDEN', 'Device user verification is required.');
       const saved = await dependencies.repository.markWebAuthnVerified({
         invitationId: invitation.invitationId,
+        expectedChallenge: invitation.webauthnChallenge,
         credentialId: verified.credentialId,
         publicKey: verified.publicKey,
         signCount: verified.signCount,

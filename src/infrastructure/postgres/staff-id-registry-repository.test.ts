@@ -101,7 +101,7 @@ test('claims one tenant Owner and provisions memberships for every outlet in one
   assert.match(statements[1]!.sql, /FROM tenant_owners[\s\S]*FOR UPDATE/);
   assert.match(statements[4]!.sql, /status='REDEEMED'/);
   assert.match(statements[5]!.sql, /INSERT INTO tenant_owners/);
-  assert.match(statements[6]!.sql, /SELECT \\$1, o\\.outlet_id, \\$2, 'owner', 'ACTIVE'/);
+  assert.match(statements[6]!.sql, /SELECT \$1, o\.outlet_id, \$2, 'owner', 'ACTIVE'/);
   assert.match(statements[6]!.sql, /ON CONFLICT/);
   assert.match(statements[7]!.sql, /'REDEEMED'/);
 });

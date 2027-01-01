@@ -9,6 +9,9 @@ import type {
 interface InvitationRow extends QueryResultRow {
   invitation_id: string;
   registry_id: string;
+  registry_activation_secret_hash: string;
+  registry_status: 'ISSUED' | 'DISTRIBUTED' | 'REDEEMED' | 'REVOKED' | 'EXPIRED';
+  registry_expires_at: Date | string;
   tenant_id: string;
   outlet_id: string;
   manager_id: string;
@@ -42,6 +45,9 @@ function mapInvitation(row: InvitationRow): ManagerRegistrationInvitation {
   return Object.freeze({
     invitationId: row.invitation_id,
     registryId: row.registry_id,
+    registryActivationSecretHash: row.registry_activation_secret_hash,
+    registryStatus: row.registry_status,
+    registryExpiresAt: nullableDate(row.registry_expires_at)!,
     tenantId: row.tenant_id,
     outletId: row.outlet_id,
     managerId: row.manager_id,
@@ -60,13 +66,17 @@ function mapInvitation(row: InvitationRow): ManagerRegistrationInvitation {
 }
 
 const INVITATION_SELECT = `
-  SELECT invitation_id, registry_id, tenant_id, outlet_id, manager_id,
-         authorized_email_normalized, status, expires_at, full_name,
-         otp_expires_at, otp_last_sent_at, otp_failed_attempts,
-         email_verified_at, webauthn_challenge, webauthn_challenge_expires_at,
-         webauthn_verified_at, webauthn_credential_id, webauthn_public_key,
-         webauthn_sign_count, webauthn_transports
-  FROM manager_registration_invitations
+  SELECT i.invitation_id, i.registry_id, r.activation_secret_hash AS registry_activation_secret_hash,
+         r.status AS registry_status, r.expires_at AS registry_expires_at,
+         i.tenant_id, i.outlet_id, i.manager_id, i.authorized_email_normalized,
+         i.status, i.expires_at, i.full_name, i.otp_expires_at, i.otp_last_sent_at,
+         i.otp_failed_attempts, i.email_verified_at, i.webauthn_challenge,
+         i.webauthn_challenge_expires_at, i.webauthn_verified_at,
+         i.webauthn_credential_id, i.webauthn_public_key, i.webauthn_sign_count,
+         i.webauthn_transports
+  FROM manager_registration_invitations i
+  INNER JOIN staff_id_registry r
+    ON r.registry_id=i.registry_id AND r.tenant_id=i.tenant_id AND r.outlet_id=i.outlet_id
 `;
 
 /** Transactional PostgreSQL implementation for Manager registration. */
@@ -128,7 +138,7 @@ export class PostgresManagerRegistrationRepository implements ManagerRegistratio
 
   async findByTokenHash(tokenHash: string): Promise<ManagerRegistrationInvitation | null> {
     const result = await this.database.query<InvitationRow>(
-      INVITATION_SELECT + ` WHERE invitation_token_hash=$1 LIMIT 2`,
+      INVITATION_SELECT + ` WHERE i.invitation_token_hash=$1 LIMIT 2`,
       [tokenHash],
     );
     if (result.rows.length > 1) throw new Error('Manager invitation token uniqueness invariant failed.');
@@ -199,7 +209,7 @@ export class PostgresManagerRegistrationRepository implements ManagerRegistratio
   async completeRegistration(input: Parameters<ManagerRegistrationRepository['completeRegistration']>[0]): Promise<{ accountId: string; managerId: string } | null> {
     return this.database.transaction(async (tx: SqlExecutor) => {
       const selected = await tx.query<InvitationRow>(
-        INVITATION_SELECT + ` WHERE invitation_id=$1 FOR UPDATE`,
+        INVITATION_SELECT + ` WHERE i.invitation_id=$1 FOR UPDATE OF i`,
         [input.invitationId],
       );
       const invitationRow = selected.rows[0];

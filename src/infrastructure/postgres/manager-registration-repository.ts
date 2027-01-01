@@ -196,12 +196,12 @@ export class PostgresManagerRegistrationRepository implements ManagerRegistratio
            webauthn_challenge=NULL, webauthn_challenge_expires_at=NULL,
            status='WEBAUTHN_VERIFIED', updated_at=$6
        WHERE invitation_id=$1 AND status='EMAIL_VERIFIED'
-         AND webauthn_challenge IS NOT NULL
+         AND webauthn_challenge=$7
          AND webauthn_challenge_expires_at>$6 AND expires_at>$6
          AND email_verified_at IS NOT NULL
        RETURNING invitation_id`,
       [input.invitationId, input.credentialId, Buffer.from(input.publicKey),
-       input.signCount, [...input.transports], input.at],
+       input.signCount, [...input.transports], input.at, input.expectedChallenge],
     );
     return result.rows.length === 1;
   }

@@ -13,8 +13,8 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "api:dev": "node --watch --experimental-strip-types server/src/server.ts",
-    "api:start": "node --experimental-strip-types server/src/server.ts",
+    "api:dev": "node --env-file-if-exists=server/.env.local --watch --experimental-strip-types server/src/server.ts",
+    "api:start": "node --env-file-if-exists=server/.env.local --experimental-strip-types server/src/server.ts",
     "api:typecheck": "tsc --noEmit -p tsconfig.api.json"
   },
   "dependencies": {

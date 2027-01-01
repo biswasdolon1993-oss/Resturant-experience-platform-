@@ -113,3 +113,28 @@ test('creates a session only when PIN, fingerprint and face all verify', async (
   assert.ok(calls.includes('consume'));
   assert.ok(calls.includes('session'));
 });
+
+test('rejects a missing WebAuthn passkey assertion without creating a session', async () => {
+  const { service, calls } = fixture();
+  await assert.rejects(() => service.authenticate({
+    managerId: 'VYR-MGR-A1B2C3D4', deviceId: 'device-1', challengeId: 'challenge-1',
+    challenge: 'A'.repeat(43), pin: '1234',
+    fingerprintAssertion: { signed: 'fingerprint' }, faceAssertion: { signed: 'face' },
+    webauthnAssertion: null,
+  }));
+  assert.ok(!calls.includes('session'));
+});
+
+test('does not create a session when the passkey counter compare-and-swap fails', async () => {
+  const { service, calls } = fixture({
+    biometricVerifier: { verify: async () => true },
+    repository: { updateWebAuthnSignCount: async () => false },
+  });
+  await assert.rejects(() => service.authenticate({
+    managerId: 'VYR-MGR-A1B2C3D4', deviceId: 'device-1', challengeId: 'challenge-1',
+    challenge: 'A'.repeat(43), pin: '1234',
+    fingerprintAssertion: { signed: 'fingerprint' }, faceAssertion: { signed: 'face' },
+    webauthnAssertion: { id: 'credential-1' },
+  }));
+  assert.ok(!calls.includes('session'));
+});

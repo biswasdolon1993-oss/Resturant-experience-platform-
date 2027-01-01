@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createBrevoEmailOtpMailer } from './email-otp-provider.ts';
+import { createHttpEmailOtpMailer } from './email-otp-provider.ts';
 
 const validMessage = {
   toEmail: 'manager@example.com',
@@ -10,13 +10,13 @@ const validMessage = {
   expiresInMinutes: 10,
 } as const;
 
-test('Brevo mailer sends the documented authentication header and transactional payload', async () => {
+test('Resend mailer sends the documented authentication header and transactional payload', async () => {
   let requestUrl = '';
   let requestInit: RequestInit | undefined;
 
-  const mailer = createBrevoEmailOtpMailer({
-    endpointUrl: 'https://api.brevo.com/v3/smtp/email',
-    apiKey: 'test-brevo-key',
+  const mailer = createHttpEmailOtpMailer({
+    endpointUrl: 'https://api.resend.com/emails',
+    apiKey: 'test-resend-key',
     fromAddress: 'Vyora <verified@example.com>',
     fetchImpl: (async (input, init) => {
       requestUrl = String(input);
@@ -27,31 +27,31 @@ test('Brevo mailer sends the documented authentication header and transactional 
 
   await mailer.sendVerificationOtp(validMessage);
 
-  assert.equal(requestUrl, 'https://api.brevo.com/v3/smtp/email');
+  assert.equal(requestUrl, 'https://api.resend.com/emails');
   assert.equal(requestInit?.method, 'POST');
   const headers = new Headers(requestInit?.headers);
-  assert.equal(headers.get('api-key'), 'test-brevo-key');
+  assert.equal(headers.get('authorization'), 'Bearer test-resend-key');
   assert.equal(headers.get('content-type'), 'application/json');
-  assert.equal(headers.get('accept'), 'application/json');
+  assert.equal(headers.get('authorization'), 'Bearer test-resend-key');
 
   const body = JSON.parse(String(requestInit?.body)) as {
-    sender: { email: string; name: string };
+    from: string;
     to: Array<{ email: string; name: string }>;
     subject: string;
-    htmlContent: string;
-    textContent: string;
+    html: string;
+    text: string;
   };
-  assert.deepEqual(body.sender, { email: 'verified@example.com', name: 'Vyora' });
+  assert.deepEqual(body.from, 'Vyora <verified@example.com>');
   assert.deepEqual(body.to, [{ email: 'manager@example.com', name: '<Manager & Owner>' }]);
   assert.match(body.subject, /MGR_123/);
-  assert.match(body.htmlContent, /&lt;Manager &amp; Owner&gt;/);
-  assert.match(body.textContent, /123456/);
+  assert.match(body.html, /&lt;Manager &amp; Owner&gt;/);
+  assert.match(body.text, /123456/);
 });
 
-test('Brevo mailer rejects provider errors without exposing response details', async () => {
-  const mailer = createBrevoEmailOtpMailer({
-    endpointUrl: 'https://api.brevo.com/v3/smtp/email',
-    apiKey: 'test-brevo-key',
+test('Resend mailer rejects provider errors without exposing response details', async () => {
+  const mailer = createHttpEmailOtpMailer({
+    endpointUrl: 'https://api.resend.com/emails',
+    apiKey: 'test-resend-key',
     fromAddress: 'verified@example.com',
     fetchImpl: (async () => new Response('private-provider-detail', { status: 401 })) as typeof fetch,
   });
@@ -66,17 +66,17 @@ test('Brevo mailer rejects provider errors without exposing response details', a
   );
 });
 
-test('Brevo mailer rejects invalid endpoint and invalid OTP before sending', async () => {
-  assert.throws(() => createBrevoEmailOtpMailer({
+test('Resend mailer rejects invalid endpoint and invalid OTP before sending', async () => {
+  assert.throws(() => createHttpEmailOtpMailer({
     endpointUrl: 'http://api.brevo.com/v3/smtp/email',
-    apiKey: 'test-brevo-key',
+    apiKey: 'test-resend-key',
     fromAddress: 'verified@example.com',
   }));
 
   let called = false;
-  const mailer = createBrevoEmailOtpMailer({
-    endpointUrl: 'https://api.brevo.com/v3/smtp/email',
-    apiKey: 'test-brevo-key',
+  const mailer = createHttpEmailOtpMailer({
+    endpointUrl: 'https://api.resend.com/emails',
+    apiKey: 'test-resend-key',
     fromAddress: 'verified@example.com',
     fetchImpl: (async () => {
       called = true;

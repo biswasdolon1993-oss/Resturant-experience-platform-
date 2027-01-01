@@ -27,7 +27,7 @@ export interface WebAuthnRegistrationProtocolResult {
   readonly verified: boolean;
   readonly credential?: {
     readonly id: string;
-    readonly publicKey: Uint8Array;
+    readonly publicKey: Uint8Array; // COSE-encoded credential public key
     readonly counter: number;
     readonly transports?: readonly string[];
   };
@@ -78,7 +78,7 @@ export interface VerifyWebAuthnRegistrationInput {
 
 export interface VerifiedWebAuthnCredential {
   readonly credentialId: string;
-  readonly publicKeySpkiBase64Url: string;
+  readonly credentialPublicKeyBase64Url: string;
   readonly signCount: number;
   readonly userVerified: true;
   readonly transports: readonly string[];
@@ -88,7 +88,7 @@ export interface VerifyWebAuthnAssertionInput {
   readonly expectedChallengeBase64Url: string;
   readonly challengeExpiresAtMs: number;
   readonly credentialId: string;
-  readonly storedPublicKeySpkiBase64Url: string;
+  readonly storedCredentialPublicKeyBase64Url: string;
   readonly previousSignCount: number;
   readonly transports?: readonly string[];
   /** Complete AuthenticationResponseJSON from @simplewebauthn/browser. */
@@ -233,7 +233,7 @@ export function createWebAuthnProvider(
 
       return Object.freeze({
         credentialId,
-        publicKeySpkiBase64Url: encodePublicKey(result.credential.publicKey),
+        credentialPublicKeyBase64Url: encodePublicKey(result.credential.publicKey),
         signCount: result.credential.counter,
         userVerified: true,
         transports: Object.freeze([...new Set(transports)]),

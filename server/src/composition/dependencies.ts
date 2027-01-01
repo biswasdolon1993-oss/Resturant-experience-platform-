@@ -11,6 +11,11 @@ import { PostgresStaffSessionRepository } from '../../../src/infrastructure/post
 import { PostgresStaffAuthIdentityRepository } from '../../../src/infrastructure/postgres/staff-auth-identity-repository.ts';
 import { PostgresStaffIdRegistryRepository } from '../../../src/infrastructure/postgres/staff-id-registry-repository.ts';
 import { NativeStaffIdRegistryCrypto } from '../../../src/infrastructure/staff-id-registry-crypto.ts';
+import { PostgresManagerRegistrationRepository } from '../../../src/infrastructure/postgres/manager-registration-repository.ts';
+import { HashWasmManagerPinHasher } from '../../../src/infrastructure/security/manager-pin-hasher.ts';
+import { SimpleWebAuthnManagerAdapter } from '../../../src/infrastructure/security/simplewebauthn-manager-adapter.ts';
+import { createManagerRegistrationService } from '../../../src/application/manager-registration-service.ts';
+import { createHttpEmailOtpMailer, createLocalConsoleOtpMailer } from '../../../src/infrastructure/notifications/email-otp-provider.ts';
 import { createStaffIdRegistryService } from '../../../src/staff-identity/staff-id-registry.ts';
 import { NativeJwksOAuthProviderVerifier } from '../auth/oauth-provider-verifier.ts';
 import { NativeOAuthAuthorizationCodeExchanger } from '../auth/oauth-code-exchanger.ts';
@@ -62,6 +67,7 @@ export interface ApiDependencies {
   readonly staffOAuthAuthentication?: ReturnType<typeof createStaffOAuthAuthentication>;
   readonly staffOAuthIdentities?: PostgresStaffAuthIdentityRepository;
   readonly staffIdRegistry?: ReturnType<typeof createStaffIdRegistryService>;
+  readonly managerRegistration?: ReturnType<typeof createManagerRegistrationService>;
   readonly oauthProviderVerifier?: OAuthProviderVerifier;
   readonly oauthCodeExchanger?: OAuthAuthorizationCodeExchanger;
   readonly staffContextResolver?: ReturnType<typeof createStaffContextResolver>;
@@ -157,9 +163,26 @@ export async function createApiDependencies(environment: ApiEnvironment): Promis
       sessions,
     });
     const staffOAuthIdentities = new PostgresStaffAuthIdentityRepository(database);
+    const registryCrypto = new NativeStaffIdRegistryCrypto(environment.staffIdHmacSecret);
     const staffIdRegistry = createStaffIdRegistryService({
       repository: new PostgresStaffIdRegistryRepository(database),
-      crypto: new NativeStaffIdRegistryCrypto(environment.staffIdHmacSecret),
+      crypto: registryCrypto,
+      fingerprintKeyVersion: 1,
+    });
+    const managerOtpMailer = environment.managerOtpEmail
+      ? createHttpEmailOtpMailer(environment.managerOtpEmail)
+      : createLocalConsoleOtpMailer({ silent: true });
+    const managerRegistration = createManagerRegistrationService({
+      repository: new PostgresManagerRegistrationRepository(database),
+      mailer: managerOtpMailer,
+      pinHasher: new HashWasmManagerPinHasher(),
+      webauthn: new SimpleWebAuthnManagerAdapter({
+        rpName: 'Vyora',
+        rpId: environment.webauthnRpId,
+        expectedOrigin: environment.webauthnExpectedOrigin,
+      }),
+      otpPepper: environment.managerRegistrationOtpPepper,
+      registryCrypto,
       fingerprintKeyVersion: 1,
     });
     const staffOAuthAuthentication = createStaffOAuthAuthentication({
@@ -192,7 +215,7 @@ export async function createApiDependencies(environment: ApiEnvironment): Promis
     let closePromise: Promise<void> | undefined;
     return Object.freeze({
       database, guestSessions, guestSessionInitialization, catalog, ordering,
-      staffAuthentication, staffOAuthAuthentication, staffOAuthIdentities, staffIdRegistry, oauthProviderVerifier, oauthCodeExchanger, staffContextResolver, assistance, waiterTasks, floor, floorMap, managerDashboard, centralAiManager, rateLimiter,
+      staffAuthentication, staffOAuthAuthentication, staffOAuthIdentities, staffIdRegistry, managerRegistration, oauthProviderVerifier, oauthCodeExchanger, staffContextResolver, assistance, waiterTasks, floor, floorMap, managerDashboard, centralAiManager, rateLimiter,
       kitchenTickets: new PostgresKitchenTicketRepository(),
       kitchenAssignments: new PostgresKitchenStationAssignmentRepository(database),
       outboxRelay,

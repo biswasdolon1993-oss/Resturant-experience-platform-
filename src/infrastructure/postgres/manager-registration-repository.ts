@@ -1,4 +1,5 @@
 import type { QueryResultRow } from 'pg';
+import { ApplicationError } from '../../shared-kernel/errors.ts';
 import type { Database, SqlExecutor } from './database.ts';
 import type {
   ManagerRegistrationInvitation,
@@ -63,7 +64,8 @@ const INVITATION_SELECT = `
          authorized_email_normalized, status, expires_at, full_name,
          otp_expires_at, otp_last_sent_at, otp_failed_attempts,
          email_verified_at, webauthn_challenge, webauthn_challenge_expires_at,
-         webauthn_verified_at
+         webauthn_verified_at, webauthn_credential_id, webauthn_public_key,
+         webauthn_sign_count, webauthn_transports
   FROM manager_registration_invitations
 `;
 
@@ -73,6 +75,14 @@ export class PostgresManagerRegistrationRepository implements ManagerRegistratio
 
   async issueInvitation(input: Parameters<ManagerRegistrationRepository['issueInvitation']>[0]): Promise<void> {
     await this.database.transaction(async (tx: SqlExecutor) => {
+      const existingEmail = await tx.query(
+        'SELECT 1 FROM staff_accounts WHERE email_normalized=$1 LIMIT 1',
+        [input.authorizedEmail],
+      );
+      if (existingEmail.rows.length) {
+        throw new ApplicationError('CONFLICT_STATE', 'This email is already associated with a staff account.');
+      }
+
       const outlet = await tx.query(
         `SELECT 1 FROM tenants t
          INNER JOIN outlets o ON o.tenant_id=t.tenant_id

@@ -17,7 +17,7 @@ export interface OutboundOtpEmailRecord extends ManagerOtpEmail {
 }
 
 export interface HttpEmailProviderConfig {
-  /** Resend-compatible HTTPS endpoint, or an endpoint implementing the same payload contract. */
+  /** HTTPS endpoint implementing the documented provider contract. */
   readonly endpointUrl: string;
   readonly apiKey: string;
   readonly fromAddress: string;
@@ -114,6 +114,21 @@ function validateProviderConfig(config: HttpEmailProviderConfig): void {
   }
 }
 
+function parseSender(fromAddress: string): { readonly email: string; readonly name: string } {
+  const match = /^\s*(.*?)\s*<([^<>]+)>\s*$/.exec(fromAddress);
+  if (!match) {
+    return { email: validateEmailAddress(fromAddress, 'sender email address'), name: 'Vyora' };
+  }
+  const name = match[1].trim().replace(/^"(.*)"$/, '$1') || 'Vyora';
+  if (name.length > 120) {
+    throw new ApplicationError('VALIDATION_FAILED', 'Invalid sender display name');
+  }
+  return {
+    email: validateEmailAddress(match[2], 'sender email address'),
+    name,
+  };
+}
+
 export function createLocalConsoleOtpMailer(options?: {
   readonly silent?: boolean;
   readonly nowMs?: () => number;
@@ -144,9 +159,53 @@ export function createLocalConsoleOtpMailer(options?: {
 }
 
 /**
- * Resend-compatible HTTP mailer. Other providers must use their documented
- * payload/authentication contract in a separate adapter rather than assuming
- * that every HTTP email API accepts this request shape.
+ * Brevo transactional email API adapter.
+ * Uses Brevo's documented api-key header and /v3/smtp/email payload contract.
+ */
+export function createBrevoEmailOtpMailer(config: HttpEmailProviderConfig): ManagerOtpMailer {
+  validateProviderConfig(config);
+
+  const fetchFn = config.fetchImpl ?? fetch;
+  const timeoutMs = config.timeoutMs ?? 8_000;
+  const sender = parseSender(config.fromAddress);
+
+  return {
+    async sendVerificationOtp(rawParams): Promise<void> {
+      const params = validateOtpEmail(rawParams);
+
+      try {
+        const response = await fetchFn(config.endpointUrl, {
+          method: 'POST',
+          headers: {
+            accept: 'application/json',
+            'api-key': config.apiKey,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            sender,
+            to: [{ email: params.toEmail, name: params.fullName }],
+            subject: `Vyora Manager verification (${params.managerId})`,
+            htmlContent: buildOtpHtml(params),
+            textContent: `Vyora Manager verification. Manager ID: ${params.managerId}. Your one-time code is ${params.otpCode}. It expires in ${params.expiresInMinutes} minutes.`,
+          }),
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+
+        if (!response.ok) {
+          // Do not expose provider response bodies, which may contain secrets.
+          throw new ApplicationError('INTERNAL', 'Email delivery provider rejected the request');
+        }
+      } catch (error) {
+        if (error instanceof ApplicationError) throw error;
+        throw new ApplicationError('INTERNAL', 'Email delivery provider request failed');
+      }
+    },
+  };
+}
+
+/**
+ * Resend-compatible HTTP mailer retained for existing integrations.
+ * Other providers must use their documented payload/authentication contract.
  */
 export function createHttpEmailOtpMailer(config: HttpEmailProviderConfig): ManagerOtpMailer {
   validateProviderConfig(config);

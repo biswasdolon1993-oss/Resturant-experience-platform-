@@ -22,7 +22,8 @@ BEGIN
     AND registry.outlet_id = NEW.activation_outlet_id
     AND registry.invitation_kind = 'OWNER_ACTIVATION'
     AND registry.status = 'REDEEMED'
-    AND registry.redeemed_account_id = NEW.account_id;
+    AND registry.redeemed_account_id = NEW.account_id
+  FOR KEY SHARE OF registry;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Tenant Owner claim does not match a redeemed Owner Activation record.';

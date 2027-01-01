@@ -15,7 +15,7 @@ import { PostgresManagerRegistrationRepository } from '../../../src/infrastructu
 import { HashWasmManagerPinHasher } from '../../../src/infrastructure/security/manager-pin-hasher.ts';
 import { SimpleWebAuthnManagerAdapter } from '../../../src/infrastructure/security/simplewebauthn-manager-adapter.ts';
 import { createManagerRegistrationService } from '../../../src/application/manager-registration-service.ts';
-import { createBrevoEmailOtpMailer } from '../../../src/infrastructure/notifications/email-otp-provider.ts';
+import { createHttpEmailOtpMailer } from '../../../src/infrastructure/notifications/email-otp-provider.ts';
 import { createStaffIdRegistryService } from '../../../src/staff-identity/staff-id-registry.ts';
 import { NativeJwksOAuthProviderVerifier } from '../auth/oauth-provider-verifier.ts';
 import { NativeOAuthAuthorizationCodeExchanger } from '../auth/oauth-code-exchanger.ts';

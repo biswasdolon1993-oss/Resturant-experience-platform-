@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { API_BASE_URL, apiRequest, initializeStaffCsrf, type StaffContext } from '../lib/api-client';
 import StaffLogin from './staff-login';
 
@@ -13,8 +13,6 @@ interface FloorMap { capturedAt: string; tables: Array<{position: {serviceUnitId
 interface Dashboard { capturedAt:string;floor:{activeGuestSessions:number;configuredTables:number};orders:{submittedOrders:number;submittedLines:number;preparingLines:number;readyLines:number;servedLines:number};assistance:{open:number;acknowledged:number};waiterTasks:{open:number;confirmed:number} }
 
 export default function StaffWorkspace() {
-  const [identifier,setIdentifier]=useState('');
-  const [password,setPassword]=useState('');
   const [outlets,setOutlets]=useState<OutletChoice[]>([]);
   const [outletId,setOutletId]=useState('');
   const [context,setContext]=useState<StaffContext|null>(null);
@@ -120,12 +118,11 @@ export default function StaffWorkspace() {
     return()=>{window.clearInterval(timer);window.clearInterval(csrfTimer);};
   },[context,refresh]);
 
-  async function login(event:FormEvent<HTMLFormElement>){
-    event.preventDefault();setLoading(true);setError('');
+  async function login(identifierValue:string,passwordValue:string){
+    setLoading(true);setError('');
     try{
       await initializeStaffCsrf();
-      await apiRequest('/api/v1/staff/login',{method:'POST',staff:true,body:{identifier,password}});
-      setPassword('');
+      await apiRequest('/api/v1/staff/login',{method:'POST',staff:true,body:{identifier:identifierValue,password:passwordValue}});
       await loadOutlets();
       setNotice('Signed in. Select your outlet to continue.');
     }catch(cause){setError(cause instanceof Error?cause.message:'Sign in failed.');}
@@ -165,7 +162,7 @@ export default function StaffWorkspace() {
     finally{setLoading(false);}
   }
 
-  if(!outlets.length&&!context){ return <StaffLogin error={error} notice={notice}/>; }
+  if(!outlets.length&&!context){ return <StaffLogin error={error} notice={notice} loading={loading} onPasswordLogin={login}/>; }
 
   return <main className="staff-shell"><header className="staff-topbar"><div><p className="eyebrow gold">VYORA · OPERATIONS</p><h1>{context?context.role.replace('_',' '):'Choose your outlet'}</h1><p>{context?'Connected to verified operational records.':'Select an active outlet for this session.'}</p></div><div className="staff-account-actions"><a className="staff-logout staff-link-provider" href={API_BASE_URL+'/api/v1/staff/oauth/google/start?intent=link'}>Link Google</a><button className="staff-logout" onClick={()=>void logout()}>Sign out</button></div></header>
     <section className="staff-outlet-select"><label>ACTIVE OUTLET<select value={outletId} onChange={event=>void selectOutlet(event.target.value)}><option value="">Select an outlet</option>{outlets.map(item=><option key={item.outletId} value={item.outletId}>{item.tenantName} · {item.outletName} · {item.role}</option>)}</select></label>{context&&<span className="staff-connected">SESSION VERIFIED · {context.role.toUpperCase()}</span>}</section>

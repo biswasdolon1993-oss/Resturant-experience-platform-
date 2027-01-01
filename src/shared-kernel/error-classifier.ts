@@ -1,4 +1,4 @@
-import { ApplicationError, type ErrorCode } from './errors.js';
+import { ApplicationError, type ErrorCode } from './errors.ts';
 
 export type IncidentTier =
   | 'TIER_0_EXPECTED_REJECTION'

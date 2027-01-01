@@ -122,13 +122,13 @@ test('listWebAuthnCredentials loads only persisted passkey public material', asy
     sign_count: '4',
     transports: ['internal'],
   } as unknown as QueryResultRow]);
-  const credentials = await new PostgresManagerLoginRepository(db).listWebAuthnCredentials('account-1');
+  const credentials = await new PostgresManagerLoginRepository(db).listWebAuthnCredentials({ tenantId: 'tenant-1', accountId: 'account-1' });
   assert.equal(credentials.length, 1);
   assert.equal(credentials[0]?.credentialId, 'credential-1');
   assert.equal(credentials[0]?.signCount, 4);
   assert.deepEqual(credentials[0]?.transports, ['internal']);
   assert.match(db.calls[0].sql, /FROM staff_webauthn_credentials/);
-  assert.deepEqual(db.calls[0].values, ['account-1']);
+  assert.deepEqual(db.calls[0].values, ['tenant-1', 'account-1']);
 });
 
 test('updateWebAuthnSignCount uses compare-and-swap to prevent concurrent replay updates', async () => {
@@ -136,6 +136,7 @@ test('updateWebAuthnSignCount uses compare-and-swap to prevent concurrent replay
   db.handler = () => result([{ credential_id: 'credential-1' } as unknown as QueryResultRow]);
   const at = new Date('2027-01-01T00:00:30.000Z');
   const updated = await new PostgresManagerLoginRepository(db).updateWebAuthnSignCount({
+    tenantId: 'tenant-1',
     accountId: 'account-1',
     credentialId: 'credential-1',
     expectedSignCount: 4,
@@ -143,7 +144,7 @@ test('updateWebAuthnSignCount uses compare-and-swap to prevent concurrent replay
     at,
   });
   assert.equal(updated, true);
-  assert.match(db.calls[0].sql, /sign_count=\$3/);
+  assert.match(db.calls[0].sql, /tenant_id=\$1 AND account_id=\$2 AND credential_id=\$3 AND sign_count=\$4/);
   assert.match(db.calls[0].sql, /RETURNING credential_id/);
-  assert.deepEqual(db.calls[0].values, ['account-1', 'credential-1', 4, 5, at]);
+  assert.deepEqual(db.calls[0].values, ['tenant-1', 'account-1', 'credential-1', 4, 5, at]);
 });

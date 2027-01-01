@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createHash } from 'node:crypto';
 import type { QueryResult, QueryResultRow } from 'pg';
 import type { Database } from './database.ts';
 import { PostgresManagerLoginRepository } from './manager-login-repository.ts';
@@ -20,6 +21,8 @@ class FakeDatabase implements Database {
   async transaction<T>(): Promise<T> { throw new Error('Unexpected transaction.'); }
   async close(): Promise<void> {}
 }
+const deviceIdHash = createHash('sha256').update('device-1', 'utf8').digest('hex');
+
 const identityRow = {
   account_id: 'account-1',
   tenant_id: 'tenant-1',
@@ -72,7 +75,7 @@ test('createChallenge permits only one active Manager outlet membership', async 
   assert.match(db.calls[0].sql, /SELECT count\(\*\) FROM staff_outlet_memberships/);
   assert.match(db.calls[0].sql, /\)=1/);
   assert.deepEqual(db.calls[0].values, [
-    'VYR-MGR-A1B2C3D4', 'b'.repeat(64), 'a'.repeat(64), at,
+    'VYR-MGR-A1B2C3D4', deviceIdHash, 'a'.repeat(64), at,
     new Date(at.getTime() + 120_000),
   ]);
 });
@@ -93,7 +96,7 @@ test('consumeChallenge binds challenge, Manager, device hash and nonce hash and 
   assert.match(db.calls[0].sql, /expires_at>\$5/);
   assert.match(db.calls[0].sql, /nonce_hash=\$4/);
   assert.deepEqual(db.calls[0].values, [
-    'challenge-1', 'VYR-MGR-A1B2C3D4', 'b'.repeat(64), 'a'.repeat(64), at,
+    'challenge-1', 'VYR-MGR-A1B2C3D4', deviceIdHash, 'a'.repeat(64), at,
   ]);
 });
 

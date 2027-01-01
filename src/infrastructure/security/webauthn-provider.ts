@@ -258,7 +258,7 @@ export function createWebAuthnProvider(
 
       let publicKey: Buffer;
       try {
-        publicKey = Buffer.from(input.storedPublicKeySpkiBase64Url, 'base64url');
+        publicKey = Buffer.from(input.storedCredentialPublicKeyBase64Url, 'base64url');
       } catch {
         throw new ApplicationError('VALIDATION_FAILED', 'Invalid stored WebAuthn public key');
       }

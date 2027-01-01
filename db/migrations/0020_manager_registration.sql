@@ -6,6 +6,7 @@ BEGIN;
 
 CREATE TABLE manager_registration_invitations (
   invitation_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  registry_id UUID NOT NULL,
   tenant_id UUID NOT NULL,
   outlet_id UUID NOT NULL,
   issued_by_account_id UUID NOT NULL,
@@ -35,6 +36,10 @@ CREATE TABLE manager_registration_invitations (
 
   CONSTRAINT manager_registration_invites_scope_unique
     UNIQUE (invitation_id, tenant_id, outlet_id),
+  CONSTRAINT manager_registration_invites_registry_fk
+    FOREIGN KEY (registry_id, tenant_id, outlet_id)
+    REFERENCES staff_id_registry (registry_id, tenant_id, outlet_id) ON DELETE RESTRICT,
+  CONSTRAINT manager_registration_invites_registry_unique UNIQUE (registry_id),
   CONSTRAINT manager_registration_invites_outlet_fk
     FOREIGN KEY (tenant_id, outlet_id)
     REFERENCES outlets (tenant_id, outlet_id) ON DELETE RESTRICT,

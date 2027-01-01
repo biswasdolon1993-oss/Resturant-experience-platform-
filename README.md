@@ -66,10 +66,21 @@ The API composes a privacy-preserving Staff ID Registry. It stores only tenant-s
 
 ## Staff Google and Apple sign-in (optional provider setup)
 
-The API supports Google and Apple authorization-code sign-in for an existing staff account whose provider subject has already been explicitly linked. Provider email is metadata only: it is never used to discover or automatically link a staff account. OAuth sign-in does not create tenants, staff accounts, outlet memberships or roles.
+Google and Apple authorization-code sign-in are wired into the staff login page. A provider identity can sign in only when its provider subject has already been explicitly linked to an existing Vyora staff account. Provider email is metadata only: it is never used to discover or automatically link a staff account. OAuth sign-in does not create tenants, staff accounts, outlet memberships or roles.
 
-Configure the API process with a dedicated `OAUTH_STATE_SECRET` (at least 32 bytes) and the complete provider settings documented in `.env.example`. Google uses the exact callback `/api/v1/staff/oauth/google/callback` and S256 PKCE. Apple uses the exact HTTPS callback `/api/v1/staff/oauth/apple/callback` with its required `form_post` response mode. Apple callback domains must be registered and verified with Apple.
+### Google local setup
 
-Start a sign-in redirect at `GET /api/v1/staff/oauth/google/start` or `GET /api/v1/staff/oauth/apple/start`. An already authenticated staff member can start explicit identity linking with `?intent=link`. The callback creates a standard Vyora staff session only when the verified provider subject is already linked; otherwise it redirects with a `not-linked` result. The login UI buttons are a separate frontend batch and are not activated by these API routes alone.
+1. Use the existing Google Cloud OAuth client (previously named `Vyora Web Client 2`). Do not create a replacement client.
+2. Add this exact **Authorized redirect URI** to that OAuth client for local development:
 
-Provider credentials are optional in local development. When not configured, the corresponding start endpoint returns HTTP 503. Never commit provider secrets or private keys.
+   `http://localhost:4000/api/v1/staff/oauth/google/callback`
+
+3. Copy `server/env.example` to `server/.env.local` and fill in the existing Google client ID and client secret locally. Generate a separate `OAUTH_STATE_SECRET` of at least 32 bytes; it is not the Google client secret. Keep `server/.env.local` private and never commit it.
+4. Set the API's existing required database and signing environment values in the same file, or export them in the API terminal.
+5. Start the API with `npm run api:dev`. The script loads `server/.env.local` automatically. The frontend continues to use `NEXT_PUBLIC_API_BASE_URL=http://localhost:4000` from `.env.local` at the repository root (or its existing default).
+
+The Google callback must exactly match the URI registered in Google Cloud Console. If the Google OAuth consent screen is in Testing mode, the Google account used for the test must be added as a test user. Do not paste client secrets into chat, source files, or GitHub.
+
+### OAuth behavior
+
+The Google callback uses S256 PKCE. Apple uses its exact HTTPS callback `/api/v1/staff/oauth/apple/callback` with `form_post` response mode; Apple callback domains must be registered and verified with Apple. Start a sign-in redirect at `GET /api/v1/staff/oauth/google/start` or `GET /api/v1/staff/oauth/apple/start`. An already authenticated staff member can start explicit identity linking with `?intent=link`. The callback creates a standard Vyora staff session only when the verified provider subject is already linked; otherwise it redirects with a `not-linked` result. An unlinked Google account must first be linked from an authenticated Vyora account. Provider credentials are optional; when Google is not configured, its start endpoint returns HTTP 503. Never commit provider secrets or private keys.

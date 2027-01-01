@@ -10,22 +10,16 @@ Requirements: Node.js 24+, PostgreSQL with the repository migrations applied.
 
 Copy `.env.example` to `.env.local` if the API is not running at `http://localhost:4000`. Set `NEXT_PUBLIC_API_BASE_URL` to the API origin reachable by the browser.
 
-### 2. Start the API
+### 2. Configure and start the API
 
-In the API terminal, export the local development settings (replace the database name and secrets with your own local values):
+Copy `server/env.example` to `server/.env.local`. Fill in the local database URL and the required independent signing secrets. For Google sign-in, also fill in the existing Google OAuth client values and the dedicated OAuth state secret described below. The API start scripts load this file automatically:
 
 ```sh
-export NODE_ENV=development
-export HOST=0.0.0.0
-export PORT=4000
-export DATABASE_URL='postgresql://USER@localhost/LOCAL_DATABASE'
-export GUEST_SESSION_SIGNING_SECRET='replace-with-at-least-32-random-bytes'
-export STAFF_ID_HMAC_SECRET='use-a-separate-random-secret-of-at-least-32-bytes'
-export STAFF_WEB_ORIGINS='http://localhost:3000'
-export DEVICE_VERIFICATION_MODE=disabled
-export NETWORK_VERIFICATION_MODE=disabled
+cp server/env.example server/.env.local
 npm run api:dev
 ```
+
+If `server/.env.local` already exists, do not overwrite it with the template; add only the missing settings. The file is ignored by Git. Device and network verification are disabled only for local development. Production defaults to required verification and currently fails closed until real verification providers are configured.
 
 Device and network verification are disabled only for local development. Production defaults to required verification and currently fails closed until real verification providers are configured.
 

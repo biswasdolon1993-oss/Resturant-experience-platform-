@@ -42,7 +42,8 @@ function fixture(overrides: Record<string, unknown> = {}) {
 test('issues a short-lived challenge requiring PIN, fingerprint and face', async () => {
   const { service } = fixture();
   const result = await service.issueChallenge({ managerId: 'vyr-mgr-a1b2c3d4', deviceId: 'device-1' });
-  assert.deepEqual(result.requiredFactors, ['VYORA_PIN', 'FINGERPRINT', 'FACE']);
+  assert.deepEqual(result.requiredFactors, ['VYORA_PIN', 'FINGERPRINT', 'FACE', 'WEBAUTHN_PASSKEY']);
+  assert.deepEqual(result.publicKey, { challenge: 'A'.repeat(43), userVerification: 'required' });
   assert.equal(result.challengeId, 'challenge-1');
 });
 

@@ -1,4 +1,4 @@
-import { ApplicationError } from '../../shared-kernel/errors.js';
+import { ApplicationError } from '../../shared-kernel/errors.ts';
 
 export interface ManagerOtpEmail {
   readonly toEmail: string;

@@ -39,7 +39,7 @@ export class PostgresManagerLoginRepository implements ManagerLoginRepository {
          ON a.tenant_id=p.tenant_id AND a.account_id=p.account_id
        INNER JOIN staff_outlet_memberships m
          ON m.tenant_id=a.tenant_id AND m.account_id=a.account_id
-       WHERE p.manager_id=$1 AND m.role='manager'
+       WHERE p.manager_id=$1 AND m.role='manager' AND m.status='ACTIVE'
        ORDER BY m.outlet_id
        LIMIT 2`,
       [managerId],
@@ -86,6 +86,11 @@ export class PostgresManagerLoginRepository implements ManagerLoginRepository {
          ON m.tenant_id=a.tenant_id AND m.account_id=a.account_id
        WHERE p.manager_id=$1 AND a.status='ACTIVE'
          AND m.role='manager' AND m.status='ACTIVE'
+         AND (SELECT count(*) FROM staff_outlet_memberships active_membership
+              WHERE active_membership.tenant_id=a.tenant_id
+                AND active_membership.account_id=a.account_id
+                AND active_membership.role='manager'
+                AND active_membership.status='ACTIVE')=1
        RETURNING challenge_id, manager_id, expires_at`,
       [input.managerId, hash(input.deviceId), input.nonceHash, input.at, input.expiresAt],
     );

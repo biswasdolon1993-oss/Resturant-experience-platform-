@@ -26,6 +26,13 @@ export interface VerifiedManagerWebAuthnLogin {
   readonly backedUp: boolean;
 }
 
+function decodeChallenge(challenge: string): Uint8Array | undefined {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(challenge)) return undefined;
+  const decoded = Buffer.from(challenge, 'base64url');
+  if (decoded.length !== 32 || decoded.toString('base64url') !== challenge) return undefined;
+  return new Uint8Array(decoded);
+}
+
 /**
  * WebAuthn passkey authentication for Manager accounts.
  *
@@ -56,7 +63,8 @@ export class SimpleWebAuthnManagerLoginAdapter {
     readonly challenge: string;
     readonly credentials: readonly ManagerWebAuthnLoginCredential[];
   }): Promise<unknown> {
-    if (!/^[A-Za-z0-9_-]{43}$/.test(input.challenge) ||
+    const challengeBytes = decodeChallenge(input.challenge);
+    if (!challengeBytes ||
         !Array.isArray(input.credentials) || input.credentials.length < 1 ||
         input.credentials.length > 20) {
       throw new ApplicationError('VALIDATION_FAILED', 'WebAuthn authentication options are invalid.');
@@ -75,7 +83,7 @@ export class SimpleWebAuthnManagerLoginAdapter {
     try {
       return await generateAuthenticationOptions({
         rpID: this.config.rpId,
-        challenge: input.challenge,
+        challenge: challengeBytes,
         allowCredentials,
         userVerification: 'required',
         timeout: 120_000,
@@ -92,7 +100,7 @@ export class SimpleWebAuthnManagerLoginAdapter {
     readonly credential: ManagerWebAuthnLoginCredential;
   }): Promise<VerifiedManagerWebAuthnLogin> {
     if (!input.response || typeof input.response !== 'object' ||
-        !/^[A-Za-z0-9_-]{43}$/.test(input.expectedChallenge) ||
+        !decodeChallenge(input.expectedChallenge) ||
         !(input.challengeExpiresAt instanceof Date) ||
         !Number.isFinite(input.challengeExpiresAt.getTime()) ||
         input.challengeExpiresAt.getTime() <= Date.now()) {

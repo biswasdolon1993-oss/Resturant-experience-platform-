@@ -19,10 +19,12 @@ export default function ManagerSignupPage() {
       <header className="relative z-10 border-b border-white/[0.07] bg-[#080B12]/75 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4 sm:px-8">
           <a href="/manager-signup" aria-label="Vyora Manager Enrollment home" className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#D8B778]/35 bg-[#171A22] font-serif text-2xl text-[#D8B778] shadow-[0_0_30px_rgba(216,183,120,.08)]">V</span>
-            <span>
-              <span className="block text-[12px] font-semibold tracking-[.28em] text-white">VYORA</span>
-              <span className="mt-0.5 block text-[9px] uppercase tracking-[.2em] text-[#8792A3]">Hospitality intelligence</span>
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center">
+              <img src="/vyora-emblem.svg" alt="" aria-hidden="true" className="h-9 w-9 object-contain" />
+            </span>
+            <span className="min-w-0">
+              <span className="block font-serif text-[15px] font-medium tracking-[.24em] text-[#E8C36F]">VYORA</span>
+              <span className="mt-0.5 block text-[8px] uppercase tracking-[.16em] text-[#8792A3]">Hospitality intelligence</span>
             </span>
           </a>
           <div className="hidden items-center gap-2 rounded-full border border-white/[.09] bg-white/[.025] px-3 py-2 sm:flex">

@@ -232,7 +232,7 @@ export function ManagerSignupForm() {
         <div className="mt-5 grid grid-cols-3 gap-2" aria-label="Enrollment progress">
           {[1, 2, 3].map((item) => {
             const active = (step === 'IDENTITY' && item === 1) || (step === 'OTP' && item <= 2) || (step === 'SECURITY' && item <= 3) || step === 'COMPLETE';
-            return <div key={item} className="h-1 rounded-full bg-white/[.07]" aria-hidden="true"><div className={\`h-full rounded-full transition-all duration-300 \${active ? 'w-full bg-[#D8B778]' : 'w-0'}\`} /></div>;
+            return <div key={item} className="h-1 rounded-full bg-white/[.07]" aria-hidden="true"><div className={`h-full rounded-full transition-all duration-300 ${active ? 'w-full bg-[#D8B778]' : 'w-0'}`} /></div>;
           })}
         </div>
         <div className="mt-2 flex justify-between text-[9px] uppercase tracking-[.12em] text-[#768294]">
@@ -251,7 +251,7 @@ export function ManagerSignupForm() {
             </div>
             <h3 className="text-center text-sm font-semibold text-[#F0ECE4]">{step === 'LOADING' ? 'Validating your invitation' : 'Enrollment is temporarily unavailable'}</h3>
             <p className="mx-auto mt-2 max-w-sm text-center text-xs leading-6 text-[#929DAD]">{step === 'LOADING' ? 'Vyora is checking the invitation issued by your restaurant Owner. This may take a moment.' : 'We could not validate this invitation. Check that you opened the original invitation link, then try again.'}</p>
-            {step === 'UNAVAILABLE' && <button type="button" className={\`\${buttonClass} mt-6\`} disabled={busy || !invitationToken} onClick={() => void initialize(invitationToken)}>{busy ? 'Checking invitation…' : 'Try again'}</button>}
+            {step === 'UNAVAILABLE' && <button type="button" className={`${buttonClass} mt-6`} disabled={busy || !invitationToken} onClick={() => void initialize(invitationToken)}>{busy ? 'Checking invitation…' : 'Try again'}</button>}
             {step === 'UNAVAILABLE' && !invitationToken && <p className="mt-3 text-center text-[10px] leading-5 text-[#778394]">An invitation link is required. Ask your restaurant Owner to issue or resend your invitation.</p>}
           </div>
         )}
@@ -299,11 +299,11 @@ export function ManagerSignupForm() {
             </div>
             <div>
               <label htmlFor="manager-otp" className="mb-2 block text-center text-[10px] font-semibold uppercase tracking-[.15em] text-[#C4CBD4]">6-digit verification code</label>
-              <input id="manager-otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, '').slice(0, 6))} className={\`\${inputClass} text-center font-mono text-2xl tracking-[.45em]\`} placeholder="••••••" aria-describedby="otp-help" />
+              <input id="manager-otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, '').slice(0, 6))} className={`${inputClass} text-center font-mono text-2xl tracking-[.45em]`} placeholder="••••••" aria-describedby="otp-help" />
               <p id="otp-help" className="mt-2 text-center text-[10px] text-[#788496]">The code is valid only for this enrollment attempt.</p>
             </div>
             <button type="button" className={buttonClass} disabled={busy || otp.length !== 6} onClick={() => void verifyOtp()}>{busy ? 'Verifying code…' : 'Verify email and continue'} <span aria-hidden="true">→</span></button>
-            <button type="button" className="w-full py-2 text-[11px] font-medium text-[#D8B778] transition hover:text-[#F0D9A9] disabled:cursor-not-allowed disabled:text-[#697486]" disabled={busy || cooldown > 0} onClick={() => void sendOtp()}>{cooldown > 0 ? \`Resend code in \${cooldown}s\` : 'Resend verification code'}</button>
+            <button type="button" className="w-full py-2 text-[11px] font-medium text-[#D8B778] transition hover:text-[#F0D9A9] disabled:cursor-not-allowed disabled:text-[#697486]" disabled={busy || cooldown > 0} onClick={() => void sendOtp()}>{cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend verification code'}</button>
             <button type="button" className="w-full py-1 text-[10px] text-[#8490A0] hover:text-white" disabled={busy} onClick={() => { setError(null); setNotice(null); setOtp(''); setStep('IDENTITY'); }}>Back to identity details</button>
           </div>
         )}
@@ -319,11 +319,11 @@ export function ManagerSignupForm() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="manager-pin" className="mb-2 block text-[9px] text-[#8995A5]">New PIN</label>
-                  <input id="manager-pin" type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, 6))} className={\`\${inputClass} px-2 text-center font-mono tracking-[.3em]\`} placeholder="••••" />
+                  <input id="manager-pin" type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, 6))} className={`${inputClass} px-2 text-center font-mono tracking-[.3em]`} placeholder="••••" />
                 </div>
                 <div>
                   <label htmlFor="manager-pin-confirm" className="mb-2 block text-[9px] text-[#8995A5]">Confirm PIN</label>
-                  <input id="manager-pin-confirm" type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={confirmPin} onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, '').slice(0, 6))} className={\`\${inputClass} px-2 text-center font-mono tracking-[.3em]\`} placeholder="••••" />
+                  <input id="manager-pin-confirm" type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={confirmPin} onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, '').slice(0, 6))} className={`${inputClass} px-2 text-center font-mono tracking-[.3em]`} placeholder="••••" />
                 </div>
               </div>
               <p className="mt-2 text-[10px] leading-5 text-[#7F8A9A]">Use 4–6 digits. Your PIN is sent securely for server-side hashing; it is not stored in browser storage.</p>

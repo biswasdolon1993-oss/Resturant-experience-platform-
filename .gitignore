@@ -3,3 +3,11 @@ npm-debug.log*
 .env
 .env.*
 !.env.example
+
+# Next.js generated files
+.next/
+out/
+next-env.d.ts
+
+# TypeScript build cache
+*.tsbuildinfo

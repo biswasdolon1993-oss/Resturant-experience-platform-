@@ -213,105 +213,152 @@ export function ManagerSignupForm() {
     }
   };
 
-  const inputClass = 'h-12 w-full rounded-xl border border-white/[0.1] bg-[#090A0F] px-4 text-sm text-[#F8FAFC] placeholder-[#475569] focus:border-[#E5B96F] focus:outline-none';
-  const buttonClass = 'flex h-13 min-h-12 w-full items-center justify-center rounded-xl bg-[#E5B96F] px-5 text-xs font-semibold uppercase tracking-[0.16em] text-[#090A0F] transition-colors hover:bg-[#edd08b] disabled:cursor-not-allowed disabled:opacity-50';
+  const inputClass = 'h-12 w-full rounded-xl border border-white/[0.11] bg-[#0A0D14] px-4 text-sm text-[#F5F2EA] placeholder-[#667184] outline-none transition focus:border-[#D8B778] focus:ring-2 focus:ring-[#D8B778]/10 disabled:opacity-50';
+  const buttonClass = 'flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#D8B778] px-5 py-3 text-[11px] font-bold uppercase tracking-[.14em] text-[#11141A] transition hover:bg-[#E6C991] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F1D9A7] focus-visible:ring-offset-2 focus-visible:ring-offset-[#10141D] disabled:cursor-not-allowed disabled:opacity-50';
+
+  const stageLabel = step === 'LOADING' ? 'Checking invitation' : step === 'IDENTITY' ? 'Your identity' : step === 'OTP' ? 'Email verification' : step === 'SECURITY' ? 'Secure your account' : step === 'COMPLETE' ? 'Enrollment complete' : 'Unable to continue';
+  const stageNumber = step === 'IDENTITY' ? '01' : step === 'OTP' ? '02' : step === 'SECURITY' ? '03' : step === 'COMPLETE' ? '03' : '—';
 
   return (
-    <div className="rounded-2xl border border-white/[0.08] bg-[#12141D] p-5 shadow-[0_24px_64px_rgba(0,0,0,0.65)] sm:p-8">
-      <div className="mb-7">
-        <div className="mb-2.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.18em] text-[#94A3B8]">
-          <span>{step === 'LOADING' ? 'Validating Invitation' : step === 'IDENTITY' ? 'Step 01 • Identity' : step === 'OTP' ? 'Step 02 • Email Proof' : step === 'SECURITY' ? 'Step 03 • Security Enrollment' : step === 'COMPLETE' ? 'Enrollment Confirmed' : 'Enrollment Unavailable'}</span>
-          <span className="text-[#E5B96F]">{step === 'IDENTITY' ? '01 / 03' : step === 'OTP' ? '02 / 03' : step === 'SECURITY' ? '03 / 03' : ''}</span>
+    <section aria-label="Manager enrollment" className="overflow-hidden rounded-[1.6rem] border border-white/[.09] bg-[#121720]/95 shadow-[0_28px_90px_rgba(0,0,0,.42)] backdrop-blur-xl">
+      <div className="border-b border-white/[.07] px-5 pb-5 pt-5 sm:px-7 sm:pt-6">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-[9px] font-semibold uppercase tracking-[.2em] text-[#8F9BAC]">Secure enrollment</p>
+            <h2 className="mt-1.5 font-serif text-2xl text-[#F4F0E8]">{stageLabel}</h2>
+          </div>
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#D8B778]/25 bg-[#D8B778]/[.07] font-mono text-sm text-[#D8B778]">{stageNumber}</div>
         </div>
-        <div className="grid grid-cols-3 gap-2">
-          {[1, 2, 3].map((item) => <div key={item} className={`h-1 rounded-full ${(step === 'IDENTITY' && item === 1) || (step === 'OTP' && item <= 2) || (step === 'SECURITY' && item <= 3) || step === 'COMPLETE' ? 'bg-[#E5B96F]' : 'bg-white/[0.08]'}`} />)}
+        <div className="mt-5 grid grid-cols-3 gap-2" aria-label="Enrollment progress">
+          {[1, 2, 3].map((item) => {
+            const active = (step === 'IDENTITY' && item === 1) || (step === 'OTP' && item <= 2) || (step === 'SECURITY' && item <= 3) || step === 'COMPLETE';
+            return <div key={item} className="h-1 rounded-full bg-white/[.07]" aria-hidden="true"><div className={\`h-full rounded-full transition-all duration-300 \${active ? 'w-full bg-[#D8B778]' : 'w-0'}\`} /></div>;
+          })}
+        </div>
+        <div className="mt-2 flex justify-between text-[9px] uppercase tracking-[.12em] text-[#768294]">
+          <span>Identity</span><span>Email</span><span>Security</span>
         </div>
       </div>
 
-      {error && <div role="alert" className="mb-5 rounded-xl border border-red-500/40 bg-red-950/30 px-4 py-3 text-xs leading-relaxed text-red-200">{error}</div>}
-      {notice && <p role="status" className="mb-5 text-xs leading-relaxed text-emerald-300">{notice}</p>}
+      <div className="px-5 py-5 sm:px-7 sm:py-7">
+        {error && <div role="alert" className="mb-5 flex gap-3 rounded-xl border border-rose-400/25 bg-rose-950/25 px-4 py-3 text-xs leading-5 text-rose-200"><span aria-hidden="true" className="font-semibold">!</span><p>{error}</p></div>}
+        {notice && <div role="status" className="mb-5 flex gap-3 rounded-xl border border-emerald-400/20 bg-emerald-950/20 px-4 py-3 text-xs leading-5 text-emerald-200"><span aria-hidden="true">✓</span><p>{notice}</p></div>}
 
-      {(step === 'LOADING' || step === 'UNAVAILABLE') && (
-        <div className="space-y-4 text-sm text-[#94A3B8]">
-          <p>{step === 'LOADING' ? 'Checking the Owner-issued invitation with Vyora…' : 'Registration cannot continue until the invitation and registration service are available.'}</p>
-          {step === 'UNAVAILABLE' && <button type="button" className={buttonClass} disabled={busy || !invitationToken} onClick={() => void initialize(invitationToken)}>Retry Invitation Validation</button>}
-        </div>
-      )}
+        {(step === 'LOADING' || step === 'UNAVAILABLE') && (
+          <div className="py-4">
+            <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#D8B778]/20 bg-[#D8B778]/[.06]">
+              {step === 'LOADING' ? <span className="h-6 w-6 animate-spin rounded-full border-2 border-[#D8B778]/25 border-t-[#D8B778]" /> : <span className="text-xl text-[#D8B778]">!</span>}
+            </div>
+            <h3 className="text-center text-sm font-semibold text-[#F0ECE4]">{step === 'LOADING' ? 'Validating your invitation' : 'Enrollment is temporarily unavailable'}</h3>
+            <p className="mx-auto mt-2 max-w-sm text-center text-xs leading-6 text-[#929DAD]">{step === 'LOADING' ? 'Vyora is checking the invitation issued by your restaurant Owner. This may take a moment.' : 'We could not validate this invitation. Check that you opened the original invitation link, then try again.'}</p>
+            {step === 'UNAVAILABLE' && <button type="button" className={\`\${buttonClass} mt-6\`} disabled={busy || !invitationToken} onClick={() => void initialize(invitationToken)}>{busy ? 'Checking invitation…' : 'Try again'}</button>}
+            {step === 'UNAVAILABLE' && !invitationToken && <p className="mt-3 text-center text-[10px] leading-5 text-[#778394]">An invitation link is required. Ask your restaurant Owner to issue or resend your invitation.</p>}
+          </div>
+        )}
 
-      {step === 'IDENTITY' && bootstrap && (
-        <form className="space-y-5" onSubmit={(event) => { event.preventDefault(); void sendOtp(); }}>
-          <div>
-            <label htmlFor="manager-name" className="mb-2 block text-[11px] font-semibold uppercase tracking-[0.16em] text-[#CBD5E1]">Manager Full Name</label>
-            <input id="manager-name" autoComplete="name" value={fullName} onChange={(event) => setFullName(event.target.value)} className={inputClass} placeholder="Enter your full name" />
-          </div>
-          <div className="rounded-xl border border-[#E5B96F]/30 bg-[#090A0F] p-4">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#E5B96F]">Vyora-issued Manager ID</p>
-            <p className="mt-2 font-mono text-lg font-semibold tracking-[0.12em] text-[#F8FAFC]">{bootstrap.managerId}</p>
-            <p className="mt-2 text-[11px] text-[#64748B]">This ID is issued by the server and cannot be regenerated or edited here.</p>
-          </div>
-          <div>
-            <label htmlFor="confirm-manager-id" className="mb-2 block text-[11px] font-semibold uppercase tracking-[0.16em] text-[#CBD5E1]">Confirm Manager ID</label>
-            <input id="confirm-manager-id" value={confirmManagerId} onChange={(event) => setConfirmManagerId(event.target.value.toUpperCase())} autoCapitalize="characters" spellCheck={false} className={inputClass} placeholder="Re-enter your Manager ID" />
-          </div>
-          <div className="rounded-xl border border-white/[0.08] bg-[#090A0F] p-4">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#94A3B8]">Owner-authorized work email</p>
-            <p className="mt-1 text-sm font-medium text-[#F8FAFC]">{bootstrap.authorizedEmailMasked}</p>
-            <p className="mt-1 text-[11px] text-[#64748B]">The email is bound to this invitation and cannot be changed by the Manager.</p>
-          </div>
-          <button type="submit" className={buttonClass} disabled={busy}>{busy ? 'Requesting Verification…' : 'Send One-Time Verification Code'}</button>
-        </form>
-      )}
-
-      {step === 'OTP' && bootstrap && (
-        <div className="space-y-5">
-          <div className="rounded-xl border border-white/[0.08] bg-[#090A0F] p-4">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#94A3B8]">Verification destination</p>
-            <p className="mt-1 text-sm text-[#F8FAFC]">{bootstrap.authorizedEmailMasked}</p>
-            <p className="mt-1 font-mono text-xs text-[#E5B96F]">{bootstrap.managerId}</p>
-          </div>
-          <div>
-            <label htmlFor="manager-otp" className="mb-2 block text-[11px] font-semibold uppercase tracking-[0.16em] text-[#CBD5E1]">6-Digit Verification Code</label>
-            <input id="manager-otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, '').slice(0, 6))} className={`${inputClass} text-center font-mono text-2xl tracking-[0.4em]`} placeholder="000000" />
-          </div>
-          <button type="button" className={buttonClass} disabled={busy} onClick={() => void verifyOtp()}>{busy ? 'Verifying…' : 'Verify Email & Continue'}</button>
-          <button type="button" className="w-full text-xs text-[#E5B96F] disabled:text-[#64748B]" disabled={busy || cooldown > 0} onClick={() => void sendOtp()}>{cooldown > 0 ? `Resend available in ${cooldown}s` : 'Resend Verification Code'}</button>
-          <button type="button" className="w-full text-xs text-[#94A3B8]" disabled={busy} onClick={() => { setError(null); setNotice(null); setOtp(''); setStep('IDENTITY'); }}>Back</button>
-        </div>
-      )}
-
-      {step === 'SECURITY' && (
-        <div className="space-y-5">
-          <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/20 px-4 py-3 text-xs text-emerald-200">Email verification has been confirmed by the server. Complete PIN and passkey enrollment to request activation.</div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {step === 'IDENTITY' && bootstrap && (
+          <form className="space-y-5" onSubmit={(event) => { event.preventDefault(); void sendOtp(); }}>
+            <p className="text-xs leading-5 text-[#929DAD]">Enter your name and confirm the Manager ID assigned to this invitation. Your authorized email is fixed by the Owner.</p>
             <div>
-              <label htmlFor="manager-pin" className="mb-2 block text-[11px] font-semibold uppercase tracking-[0.16em] text-[#CBD5E1]">Create Vyora PIN</label>
-              <input id="manager-pin" type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, 6))} className={`${inputClass} text-center font-mono tracking-[0.35em]`} placeholder="4–6 digits" />
+              <label htmlFor="manager-name" className="mb-2 block text-[10px] font-semibold uppercase tracking-[.15em] text-[#C4CBD4]">Manager full name</label>
+              <input id="manager-name" autoComplete="name" required minLength={2} value={fullName} onChange={(event) => setFullName(event.target.value)} className={inputClass} placeholder="Enter your full name" />
+            </div>
+            <div className="rounded-xl border border-[#D8B778]/25 bg-[#0B0F16] p-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[9px] font-bold uppercase tracking-[.17em] text-[#D8B778]">Your Vyora Manager ID</p>
+                <span className="rounded-full border border-[#D8B778]/20 px-2 py-1 text-[8px] uppercase tracking-[.12em] text-[#BFA477]">Issued</span>
+              </div>
+              <p className="mt-3 break-all font-mono text-xl font-semibold tracking-[.1em] text-[#F5F2EA]">{bootstrap.managerId}</p>
+              <p className="mt-2 text-[10px] leading-5 text-[#7F8A9A]">This identifier is generated by Vyora and cannot be edited or replaced here.</p>
             </div>
             <div>
-              <label htmlFor="manager-pin-confirm" className="mb-2 block text-[11px] font-semibold uppercase tracking-[0.16em] text-[#CBD5E1]">Confirm Vyora PIN</label>
-              <input id="manager-pin-confirm" type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={confirmPin} onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, '').slice(0, 6))} className={`${inputClass} text-center font-mono tracking-[0.35em]`} placeholder="Confirm PIN" />
+              <label htmlFor="confirm-manager-id" className="mb-2 block text-[10px] font-semibold uppercase tracking-[.15em] text-[#C4CBD4]">Confirm Manager ID</label>
+              <input id="confirm-manager-id" required value={confirmManagerId} onChange={(event) => setConfirmManagerId(event.target.value.toUpperCase())} autoCapitalize="characters" spellCheck={false} className={inputClass} placeholder="Re-enter your assigned ID" />
             </div>
-          </div>
-          <p className="text-xs leading-relaxed text-[#94A3B8]">Your PIN is submitted only over the same-origin HTTPS registration request. The server must hash it and must never store or log the plaintext value.</p>
-          <div className="rounded-xl border border-white/[0.08] bg-[#090A0F] p-4">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#F8FAFC]">Device passkey enrollment</p>
-            <p className="mt-1 text-xs leading-relaxed text-[#94A3B8]">Your device may use an available screen lock, fingerprint, or face method. WebAuthn does not let this page guarantee which biometric modality the device uses.</p>
-          </div>
-          <button type="button" className={buttonClass} disabled={busy} onClick={() => void complete()}>{busy ? 'Verifying Credentials…' : 'Enroll Passkey & Activate Manager'}</button>
-        </div>
-      )}
+            <div className="rounded-xl border border-white/[.07] bg-white/[.025] p-4">
+              <p className="text-[9px] font-semibold uppercase tracking-[.16em] text-[#8995A5]">Owner-authorized email</p>
+              <p className="mt-2 break-all text-sm font-medium text-[#E9E6DF]">{bootstrap.authorizedEmailMasked}</p>
+              <p className="mt-1.5 text-[10px] leading-5 text-[#7F8A9A]">Verification will be sent to this address. It cannot be changed during enrollment.</p>
+            </div>
+            <button type="submit" className={buttonClass} disabled={busy}>{busy ? 'Requesting verification…' : 'Send verification code'} <span aria-hidden="true">→</span></button>
+            <p className="text-center text-[9px] leading-5 text-[#748092]">By continuing, you confirm that the details above match your Owner-issued invitation.</p>
+          </form>
+        )}
 
-      {step === 'COMPLETE' && bootstrap && (
-        <div className="space-y-4 text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-emerald-500/40 bg-emerald-950/30 text-emerald-300">
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="h-7 w-7"><path d="M5 13l4 4L19 7" /></svg>
+        {step === 'OTP' && bootstrap && (
+          <div className="space-y-5">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-[#D8B778]/25 bg-[#D8B778]/[.07] text-lg text-[#D8B778]">@</div>
+            <div className="text-center">
+              <h3 className="text-sm font-semibold text-[#F0ECE4]">Check your authorized email</h3>
+              <p className="mt-2 text-xs leading-5 text-[#929DAD]">Enter the six-digit verification code sent to</p>
+              <p className="mt-1 break-all text-xs font-medium text-[#E6D1A7]">{bootstrap.authorizedEmailMasked}</p>
+            </div>
+            <div className="rounded-xl border border-white/[.07] bg-[#0B0F16] px-4 py-3 text-center">
+              <p className="text-[9px] uppercase tracking-[.15em] text-[#7F8A9A]">Manager ID</p>
+              <p className="mt-1 font-mono text-xs tracking-wider text-[#C6CDD6]">{bootstrap.managerId}</p>
+            </div>
+            <div>
+              <label htmlFor="manager-otp" className="mb-2 block text-center text-[10px] font-semibold uppercase tracking-[.15em] text-[#C4CBD4]">6-digit verification code</label>
+              <input id="manager-otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, '').slice(0, 6))} className={\`\${inputClass} text-center font-mono text-2xl tracking-[.45em]\`} placeholder="••••••" aria-describedby="otp-help" />
+              <p id="otp-help" className="mt-2 text-center text-[10px] text-[#788496]">The code is valid only for this enrollment attempt.</p>
+            </div>
+            <button type="button" className={buttonClass} disabled={busy || otp.length !== 6} onClick={() => void verifyOtp()}>{busy ? 'Verifying code…' : 'Verify email and continue'} <span aria-hidden="true">→</span></button>
+            <button type="button" className="w-full py-2 text-[11px] font-medium text-[#D8B778] transition hover:text-[#F0D9A9] disabled:cursor-not-allowed disabled:text-[#697486]" disabled={busy || cooldown > 0} onClick={() => void sendOtp()}>{cooldown > 0 ? \`Resend code in \${cooldown}s\` : 'Resend verification code'}</button>
+            <button type="button" className="w-full py-1 text-[10px] text-[#8490A0] hover:text-white" disabled={busy} onClick={() => { setError(null); setNotice(null); setOtp(''); setStep('IDENTITY'); }}>Back to identity details</button>
           </div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E5B96F]">Server-confirmed activation</p>
-          <h2 className="font-serif text-2xl text-[#F8FAFC]">{fullName.trim()}</h2>
-          <p className="font-mono text-sm tracking-[0.14em] text-[#CBD5E1]">{bootstrap.managerId}</p>
-          <p className="text-xs leading-relaxed text-[#94A3B8]">Vyora confirmed activation. Your restaurant and outlet membership are determined by the Owner-issued invitation.</p>
-        </div>
-      )}
-    </div>
+        )}
+
+        {step === 'SECURITY' && (
+          <div className="space-y-5">
+            <div className="rounded-xl border border-emerald-400/20 bg-emerald-950/20 px-4 py-3">
+              <p className="text-[10px] font-semibold uppercase tracking-[.13em] text-emerald-300">Email verified</p>
+              <p className="mt-1 text-[10px] leading-5 text-emerald-100/70">The registration service confirmed your email. Set your Vyora PIN and enroll a device passkey to continue.</p>
+            </div>
+            <div>
+              <p className="mb-3 text-[10px] font-semibold uppercase tracking-[.15em] text-[#C4CBD4]">Create your private Vyora PIN</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="manager-pin" className="mb-2 block text-[9px] text-[#8995A5]">New PIN</label>
+                  <input id="manager-pin" type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, 6))} className={\`\${inputClass} px-2 text-center font-mono tracking-[.3em]\`} placeholder="••••" />
+                </div>
+                <div>
+                  <label htmlFor="manager-pin-confirm" className="mb-2 block text-[9px] text-[#8995A5]">Confirm PIN</label>
+                  <input id="manager-pin-confirm" type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={confirmPin} onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, '').slice(0, 6))} className={\`\${inputClass} px-2 text-center font-mono tracking-[.3em]\`} placeholder="••••" />
+                </div>
+              </div>
+              <p className="mt-2 text-[10px] leading-5 text-[#7F8A9A]">Use 4–6 digits. Your PIN is sent securely for server-side hashing; it is not stored in browser storage.</p>
+            </div>
+            <div className="rounded-xl border border-white/[.07] bg-[#0B0F16] p-4">
+              <div className="flex items-center gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#D8B778]/20 bg-[#D8B778]/[.06] text-[#D8B778]">⌁</span>
+                <div>
+                  <p className="text-xs font-semibold text-[#EAE6DE]">Enroll a device passkey</p>
+                  <p className="mt-1 text-[9px] uppercase tracking-[.1em] text-[#8490A0]">WebAuthn · Device-backed credential</p>
+                </div>
+              </div>
+              <p className="mt-3 text-[10px] leading-5 text-[#929DAD]">Your device may offer a screen lock, fingerprint, or face authentication. The available method is controlled by your device and browser.</p>
+            </div>
+            <button type="button" className={buttonClass} disabled={busy || !/^\d{4,6}$/.test(pin) || pin !== confirmPin} onClick={() => void complete()}>{busy ? 'Enrolling credentials…' : 'Enroll passkey and activate'} <span aria-hidden="true">→</span></button>
+            <p className="text-center text-[9px] leading-5 text-[#748092]">Activation is complete only after Vyora confirms it with the server.</p>
+          </div>
+        )}
+
+        {step === 'COMPLETE' && bootstrap && (
+          <div className="py-3 text-center">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-emerald-400/30 bg-emerald-950/25 text-2xl text-emerald-300">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="h-8 w-8"><path d="M5 13l4 4L19 7" /></svg>
+            </div>
+            <p className="mt-5 text-[9px] font-bold uppercase tracking-[.22em] text-emerald-300">Server-confirmed activation</p>
+            <h3 className="mt-2 font-serif text-2xl text-[#F5F2EA]">Welcome to Vyora</h3>
+            <p className="mt-2 text-xs text-[#9AA5B4]">{fullName.trim()}</p>
+            <div className="mt-5 rounded-xl border border-[#D8B778]/25 bg-[#0B0F16] p-4">
+              <p className="text-[9px] uppercase tracking-[.16em] text-[#8792A3]">Your Manager ID</p>
+              <p className="mt-2 break-all font-mono text-lg tracking-[.1em] text-[#E6D1A7]">{bootstrap.managerId}</p>
+            </div>
+            <p className="mt-4 text-xs leading-6 text-[#929DAD]">Vyora has confirmed your activation. Your restaurant and outlet membership are determined by the Owner-issued invitation.</p>
+          </div>
+        )}
+      </div>
+    </section>
   );
 }
